@@ -5,7 +5,7 @@ import { closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from '
 import { put, saveCache, staleInfo } from './store.js';
 import { logItems, renderAll, renderPanel } from './views.js';
 import { renderDiagram } from './diagrams.js';
-import { STORE, installCmd, installWhere, openAsk, openSetup } from './modals.js';
+import { installCmd, installWhere, openAsk, openSetup } from './modals.js';
 import { rebuild } from './main.js';
 // take a guide (fresh run, update or a teammate's) as the one for this version of the PR
 function adoptAtlas(atlas, { stale = null, diffKey = null, fps = null, shared = null } = {}) {
@@ -130,7 +130,7 @@ export async function runAtlas({ fresh = false, auto = false } = {}) {
     if (S.pr !== pr || S.model?.key !== key) return;
     if (!isIdeasAtlas(res.data)) throw new Error('Claude returned an old-format answer. Re-run the helper installer.');
     recordRun(res); adoptAtlas(res.data);
-    toast(res.meta?.cached ? 'Main ideas loaded' : 'Main ideas ready' + (res.meta?.seconds ? ' after ' + fmtElapsed(Date.now() - res.meta.seconds * 1000) : ''));
+    // no toast: the source line already says when and how long
   } catch (e) {
     if (e.message !== 'no-claude' && e.message !== 'cancelled') { S.atlasError = e.message; if (isIdeasAtlas(S.atlas)) toast('Claude: ' + e.message, 8000); }
     if (S.view) renderPanel();
@@ -198,7 +198,7 @@ export async function runUpdate() {
 // sharing: one comment on the PR, posted with the user's gh
 function openSetupOld() {
   showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Update the Claude helper'),
-    h('p', {}, 'This needs a newer helper than the one Chrome is using' + (S.claude.host ? ' (' + S.claude.host + ')' : '') + (STORE ? '. Run the installer again; it fetches the latest helper.' : '. Run the installer once; after that the helper updates together with the extension.')),
+    h('p', {}, 'This needs a newer helper than the one Chrome is using' + (S.claude.host ? ' (' + S.claude.host + ')' : '') + '. Run the installer again; it fetches the latest helper.'),
     h('p', { class: 'pa-sub' }, installWhere), installCmd(),
     h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); closeModal(); toast(helperOk() ? 'Helper is up to date' : 'Still the old helper'); } }, 'Check again'))));
 }

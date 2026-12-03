@@ -5,7 +5,7 @@ set -eu
 HERE="${0:A:h}"
 # Chrome only lets the listed extension IDs talk to the helper.
 DEV_ID="adabhbfbnhdnkkmcniocbgdapnmbigkh"   # unpacked builds: fixed by the "key" in manifest.json
-STORE_ID=""                                  # Chrome Web Store item: fill in once the store item exists
+STORE_ID="dkhjlcnkihdmphcanbipoomphadcpilc"  # Chrome Web Store item
 EXT_IDS=($DEV_ID ${STORE_ID:+$STORE_ID})
 HOST_NAME="com.pratlas.claude"
 APP="$HOME/Library/Application Support/PR-Atlas"

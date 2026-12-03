@@ -16,11 +16,10 @@
 /* VOICE  occasion: a product launch page for developers, confident and quiet
    IDEA   the PR Atlas route itself: numbered, coloured idea stations joined by one line
    PICTURE the real product demo in a browser frame, then a route of review steps
-   COLOUR GitHub-night ground, white ink, coral brand accent, idea blue + violet
+   COLOUR GitHub-night ground, white ink, violet brand accent, idea blue + violet (white text passes WCAG AA on all three)
    TYPE   Inter 800 display + Inter text, JetBrains Mono for code
    LAYOUT hero title across the top, demo full width below; route runs down the left on laptop, stacks on phone */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1117);--bg2:light-dark(#f4f1ee,#151b23);--ink:light-dark(#14181f,#eef2f6);--mute:light-dark(#57606a,#9aa4b0);--line:light-dark(#dcd7d1,#2a313a);--acc:#8957e5;--acc2:light-dark(#6e40c9,#b392f0);--blue:#3b82f6;--vio:#8b5cf6;--card:light-dark(#ffffff,#1a2129)}
-:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0d1117;--bg2:#151b23;--ink:#eef2f6;--mute:#9aa4b0;--line:#2a313a;--acc:#7445d6;--acc2:#b392f0;--blue:#2563eb;--vio:#7c3aed;--card:#1a2129}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -28,7 +27,7 @@ img{max-width:100%;height:auto;display:block}
 a{color:var(--acc2)}
 code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
 .wrap{max-width:1180px;margin:0 auto}
-.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
+.band{padding:clamp(40px,6vw,88px) max(5vw,16px)}
 nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px);flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--ink);text-decoration:none;margin-right:auto}
@@ -126,7 +125,7 @@ footer .me{margin-right:auto;color:var(--ink)}
     <div class="cta">
       <a class="btn p" href="#install">Install PR Atlas</a>
       <a class="btn" href="https://github.com/icevita/pr-atlas">View source</a>
-      <span class="free">Free and open source. No account.</span>
+      <span class="free">Free and open source, with no account needed.</span>
     </div>
     <ul class="facts">
       <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
@@ -209,7 +208,7 @@ footer .me{margin-right:auto;color:var(--ink)}
   <p class="lead">No PR Atlas cloud. A small helper on your Mac runs the Claude Code you already have, on a private cache copy of the repo.</p>
   <div class="flow">
     <div><h3>Quick outline</h3><p>The extension downloads the PR diff with your GitHub login and maps imports, calls and repeated edits in under a second.</p></div>
-    <div><h3>Your Claude reads it</h3><p>The helper checks out the PR in a cache folder and runs <code>claude -p</code> with read-only tools: Read, Grep, Glob. No shell, edits or web.</p></div>
+    <div><h3>Your Claude reads it</h3><p>The helper checks out the PR in a cache folder and runs <code>claude -p</code> with read-only tools: Read, Grep, Glob. It can't run commands, edit files or browse the web.</p></div>
     <div><h3>A checked guide</h3><p>Claude returns ideas, flow order, checks and code spots. The helper makes sure every changed file is accounted for.</p></div>
     <div><h3>Saved per version</h3><p>Usually 1 to 5 minutes, then cached. Reopening is instant and uses your Claude subscription, not API billing.</p></div>
   </div>
@@ -227,18 +226,20 @@ footer .me{margin-right:auto;color:var(--ink)}
 <section class="band alt" id="install"><div class="wrap install">
   <div>
     <h2>Install free in about a minute</h2>
-    <p class="req">Needs macOS, Chrome 116+ (or Brave, Edge, Arc), and <a href="https://claude.com/claude-code">Claude Code</a> signed in. The GitHub CLI is optional, for private repos.</p>
+    <p class="req">Needs a Mac, Chrome 116+ (or Brave, Edge, Arc), and <a href="https://claude.com/claude-code">Claude Code</a> signed in. The GitHub CLI is optional, for private repos.</p>
     <ol class="steps">
-      <li>Paste the command into Terminal. It downloads PR Atlas to <b>~/PR-Atlas</b> and connects it to Claude Code.</li>
-      <li>In <b>chrome://extensions</b>, switch on <b>Developer mode</b>.</li>
-      <li>Click <b>Load unpacked</b> and choose <b>~/PR-Atlas</b>.</li>
-      <li>Open any pull request and press <b>⌥⇧A</b>.</li>
+      <li>Make sure <a href="https://claude.com/claude-code">Claude Code</a> is installed and signed in. PR Atlas uses the <b>claude</b> command in Terminal; the desktop app alone doesn't add it.</li>
+      <li>Open the <b>Terminal</b> app (⌘ Space, type Terminal). Use plain Terminal, not a Claude Code prompt.</li>
+      <li>Paste the command on the right and press Enter. It downloads PR Atlas to <b>~/PR-Atlas</b> and connects it to Claude Code.</li>
+      <li>In <b>chrome://extensions</b>, switch on <b>Developer mode</b>, click <b>Load unpacked</b>, press ⌘⇧G and paste <b>~/PR-Atlas</b>.</li>
+      <li>Open any pull request on GitHub and press <b>⌥⇧A</b>.</li>
     </ol>
   </div>
   <div>
     <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy">Copy</button></div>
-    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">The command installs both parts: the extension folder and the small Mac helper that connects it to your Claude Code. A Chrome Web Store version is coming; the helper will still be this one command.</p>
-    <p style="color:var(--mute);font-size:15px;margin:0">Prefer doing it by hand, or not on a Mac? See the <a href="https://github.com/icevita/pr-atlas#install">install guide</a>. Without the helper the extension still shows a quick outline, no AI.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">One command sets up both parts: the extension folder and the small Mac helper that lets it use your Claude Code. Run it again any time to update.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Got PR Atlas from the Chrome Web Store? Do steps 1 to 3 only.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0">Prefer doing it by hand? See the <a href="https://github.com/icevita/pr-atlas#install">install guide</a>. Without the helper the extension still shows a quick outline, no AI.</p>
   </div>
 </div></section>
 

@@ -8,12 +8,12 @@ import { AUTO_MIN_FILES, autoMode, checkClaude, runExplain } from './claude.js';
 import { openInDiff, select } from './nav.js';
 import { renderAll, renderPanel } from './views.js';
 import { rebuild } from './main.js';
-// The helper installer. Unpacked: run it from the folder the extension was loaded from.
-// Chrome Web Store installs (their manifest gets an update_url) have no such folder, so they get
-// the one-liner, which downloads the repo to ~/PR-Atlas and runs the same installer.
-export const STORE = !!chrome.runtime.getManifest().update_url;
-const INSTALL_CMD = STORE ? 'curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh' : 'zsh host/Install-Claude-Helper.command';
-export const installWhere = STORE ? 'In Terminal, run the helper installer:' : 'In Terminal, from the PR Atlas folder (the one you loaded in Chrome), run the helper installer:';
+// The helper installer, the same for unpacked and Chrome Web Store installs: the one-liner downloads
+// (or updates) the repo in ~/PR-Atlas and runs host/Install-Claude-Helper.command, which registers
+// both extension IDs. It works from any folder, so no "run it from the PR Atlas folder" step.
+const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh';
+export const installWhere = 'Open the Terminal app (a regular terminal, not inside Claude Code) and paste:';
+export const claudeStep = () => h('li', {}, 'Make sure Claude Code is installed and signed in (PR Atlas uses the ', h('code', {}, 'claude'), ' command in Terminal; the Claude desktop app alone doesn\'t add it).');
 export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
 // Ask Claude about a file: a modal, so the flow underneath never moves
 export function openAsk(n) {
@@ -106,7 +106,7 @@ export function openSetup(err) {
   showModal(h('div', { class: 'pa-settings pa-setup' },
     h('div', { class: 'pa-setup-head' }, logo(34), h('div', {}, h('h3', {}, 'Connect Claude Code'), h('p', { class: 'pa-sub' }, friendlyError(err)))),
     h('ol', {},
-      h('li', {}, 'Make sure Claude Code is installed and signed in: run ', h('code', {}, 'claude'), ' once in Terminal.'),
+      claudeStep(),
       h('li', {}, installWhere, installCmd()),
       h('li', {}, 'Come back here and press ', h('b', {}, 'Check again'), '.')),
     h('div', { class: 'pa-setup-foot' },

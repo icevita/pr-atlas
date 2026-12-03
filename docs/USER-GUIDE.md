@@ -9,25 +9,25 @@ Review a GitHub pull request by its **main ideas**, not file by file. Your **loc
 2. Click **Load unpacked** and pick the PR Atlas folder (the one containing `manifest.json`).
 3. Optional: pin PR Atlas to the toolbar.
 
-The extension ID is always `adabhbfbnhdnkkmcniocbgdapnmbigkh`. It is fixed by the key in `manifest.json`, so moving the folder doesn't break the Claude connection.
+An unpacked folder always has the extension ID `adabhbfbnhdnkkmcniocbgdapnmbigkh`. It is fixed by the key in `manifest.json`, so moving the folder doesn't break the Claude connection. The Chrome Web Store version has its own ID, `dkhjlcnkihdmphcanbipoomphadcpilc`, and the helper installer registers both.
 
 ### 2. Connect Claude (optional, needed for the ✦ features)
-Requirements: [Claude Code](https://claude.com/claude-code) installed and signed in with your Claude account (run `claude` once in Terminal). The GitHub CLI `gh` is optional but recommended for private repos.
+Requirements: [Claude Code](https://claude.com/claude-code) installed and signed in (the `claude` command; the desktop app alone doesn't add it). The GitHub CLI `gh` is optional but recommended for private repos.
 
-In Terminal:
-```bash
-zsh "/path/to/pr-atlas/host/Install-Claude-Helper.command"
-```
-(Double-clicking the file also works. If macOS blocks it, right-click it, choose **Open**, or use the Terminal command above.)
-
-Installed PR Atlas from the Chrome Web Store? There is no local folder, so run this instead. It downloads PR Atlas to `~/PR-Atlas` and runs the same installer, and the panel shows the same command:
+Open the plain Terminal app (⌘ Space → Terminal), not a Claude Code prompt, and paste:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
 ```
+It downloads PR Atlas to `~/PR-Atlas` (or updates it) and runs the helper installer from there. This works for both the Chrome Web Store version and an unpacked folder, and the panel's setup card shows the same command.
 
-The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it whenever you update the extension.
+Loaded a downloaded folder that includes `host/`? You can run its installer directly instead:
+```bash
+zsh "/path/to/pr-atlas/host/Install-Claude-Helper.command"
+```
 
-To remove it, run `host/Uninstall-Claude-Helper.command`.
+The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it when the panel asks for a newer helper.
+
+To remove it, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command`.
 
 ## Use
 

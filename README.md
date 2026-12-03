@@ -56,34 +56,33 @@ More: progress saved per PR version, new commits never trigger a silent re-run (
 
 ## Install
 
-**Requirements:** Chrome 116+ (or Brave, Edge, Arc, Vivaldi) on **macOS**, and [Claude Code](https://claude.com/claude-code) installed and signed in (run `claude` once in Terminal). The [GitHub CLI](https://cli.github.com) `gh` is optional but recommended for private repos.
+**You need:** a Mac, Chrome 116+ (or Brave, Edge, Arc, Vivaldi), and [Claude Code](https://claude.com/claude-code) signed in. The [GitHub CLI](https://cli.github.com) `gh` is optional, for private repos.
 
-> **Two parts:** the Chrome extension, and a small **Mac helper** that connects it to your Claude Code. Chrome doesn't let extensions install apps, so the helper is always installed separately, once, with one Terminal command. A Chrome Web Store version is on the way; with it you'll add the extension in one click and still run the helper command once.
+PR Atlas has two parts: the Chrome extension and a small Mac helper that lets it use your Claude Code. Chrome doesn't let extensions install apps, so one Terminal command sets up both.
 
-### Option A: one command (about 1 minute)
+**1. Make sure Claude Code is installed and signed in.** PR Atlas uses the `claude` command-line tool. Having the Claude desktop app isn't enough, because it doesn't add `claude` to Terminal. No `claude` yet? Install it with `curl -fsSL https://claude.ai/install.sh | bash` and sign in with the same Claude account.
+
+**2. Open the Terminal app** (`⌘ Space`, type **Terminal**, press Enter). Use this plain Terminal window, not a Claude Code prompt.
+
+**3. Paste this into Terminal and press Enter:**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
 ```
 
-This downloads PR Atlas to `~/PR-Atlas`, connects it to Claude Code, and opens `chrome://extensions`. Then:
+It downloads PR Atlas to `~/PR-Atlas` and connects it to Claude Code. It ends with a self-test: `"type": "pong"` with your Claude Code version means the helper works.
 
-1. Switch on **Developer mode** (top right).
-2. Click **Load unpacked** and choose the `~/PR-Atlas` folder (press `⌘⇧G` in the file picker and paste `~/PR-Atlas`).
+**4. Add the extension to Chrome.** Open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked**, press `⌘⇧G`, paste `~/PR-Atlas`, and click **Select**.
 
-Run the same command again any time to update.
+**5. Try it.** Open any pull request on github.com and press **⌥⇧A** (or click the PR Atlas icon).
 
-### Option B: by hand
+To update later, run the step 3 command again, then press reload ↻ on PR Atlas in `chrome://extensions`.
 
-1. Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it, and put the folder somewhere permanent.
-2. In Terminal: `zsh /path/to/pr-atlas/Install.command` (or double-click `Install.command`; if macOS blocks it, right-click it and choose **Open**).
-3. Open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked** and pick the folder.
+**Installed from the Chrome Web Store?** Do steps 1 to 3 only. The store version has no helper inside, and the command installs it.
 
-Then open any pull request on github.com and press **⌥⇧A** (or click the PR Atlas icon).
+**Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder. In Terminal, run `zsh /path/to/pr-atlas/Install.command`, then do step 4 with that folder.
 
-**Installed from the Chrome Web Store?** Just run the Option A command once for the Mac helper and skip the Load unpacked steps.
-
-To remove the Claude connection, run `host/Uninstall-Claude-Helper.command`, then remove the extension in `chrome://extensions`.
+To remove the Claude connection, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` in Terminal, then remove the extension in `chrome://extensions`.
 
 > **Not on a Mac?** The extension itself works in any Chromium browser and shows a quick outline of the PR without AI. The Claude helper is macOS-only for now. Linux and Windows installers are a great first contribution.
 

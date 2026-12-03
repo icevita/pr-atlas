@@ -118,7 +118,7 @@ function drawSequence(canvas, data) {
   const parts = data.participants || [];
   const msgs = data.messages || [];
   const avail = (canvas.clientWidth || 900) - 40;
-  const colW = Math.max(130, Math.min(190, Math.floor(avail / Math.max(1, parts.length)))), top = 20, headH = 46, rowH = 46;
+  const colW = Math.max(avail < 500 ? 104 : 130, Math.min(190, Math.floor(avail / Math.max(1, parts.length)))), top = 20, headH = 46, rowH = 46;
   const idx = new Map(parts.map((p, i) => [p.id, i]));
   const width = Math.max(600, parts.length * colW + 40), height = top + headH + 30 + msgs.length * rowH + 60;
   const svg = el('svg', { class: 'pa-seqsvg', width, height, viewBox: `0 0 ${width} ${height}` });
@@ -130,8 +130,8 @@ function drawSequence(canvas, data) {
     el('line', { x1: cx(i), y1: top + headH, x2: cx(i), y2: height - 20, class: 'pa-life' }, svg);
     const g = el('g', { class: 'pa-part' + (p.path ? ' link' : ''), transform: `translate(${cx(i) - colW / 2 + 10},${top})` }, svg);
     el('rect', { width: colW - 20, height: headH, rx: 10 }, g);
-    const t = el('text', { x: (colW - 20) / 2, y: p.path ? 20 : 28, class: 'title' }, g); t.textContent = clip(p.label, 22);
-    if (p.path) { const s = el('text', { x: (colW - 20) / 2, y: 36, class: 'sub' }, g); s.textContent = clip(A.base(p.path), 26); }
+    const t = el('text', { x: (colW - 20) / 2, y: p.path ? 20 : 28, class: 'title' }, g); t.textContent = clip(p.label, Math.floor((colW - 28) / 7.4));
+    if (p.path) { const s = el('text', { x: (colW - 20) / 2, y: 36, class: 'sub' }, g); s.textContent = clip(A.base(p.path), Math.floor((colW - 28) / 6)); }
     if (p.path) g.addEventListener('click', () => { const n = findNode(p.path); if (n) selectQuiet(n.id); });
     if (p.path) g.addEventListener('dblclick', () => { const n = findNode(p.path); if (n) openInDiff(n.id); });
   });

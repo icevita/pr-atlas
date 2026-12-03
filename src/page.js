@@ -136,8 +136,8 @@ var Page = (() => {
   function highlight(rows) {
     if (!document.getElementById('pa-hl-style')) {
       const st = document.createElement('style'); st.id = 'pa-hl-style';
-      st.textContent = '.pa-hl, .pa-hl > td { background-image: linear-gradient(rgba(137,87,229,.14), rgba(137,87,229,.14)) !important; }' +
-        '.pa-hl > td:first-child, .pa-hl > :first-child { box-shadow: inset 3px 0 0 #8957e5 !important; }';
+      st.textContent = '.pa-hl, .pa-hl > td { background: var(--diffBlob-selectedLineHighlight-bgColor, var(--bgColor-attention-muted, #fff8c5)) !important; }' +
+        '.pa-hl > td:first-child, .pa-hl > :first-child { box-shadow: inset 3px 0 0 var(--fgColor-attention, #d4a72c) !important; }';
       document.head.append(st);
     }
     lit = rows; rows.forEach(r => r.classList.add('pa-hl'));

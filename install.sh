@@ -2,7 +2,7 @@
 # PR Atlas one-line installer for macOS.
 #   curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
 # Downloads PR Atlas to ~/PR-Atlas (override with PR_ATLAS_DIR), connects it to Claude Code,
-# and opens chrome://extensions so you can "Load unpacked". Re-run to update.
+# and tells you how to add it to Chrome. Re-run to update.
 set -eu
 REPO="icevita/pr-atlas"
 BRANCH="${PR_ATLAS_BRANCH:-main}"
@@ -30,9 +30,10 @@ echo
 /bin/zsh "$DEST/host/Install-Claude-Helper.command"
 
 echo
-echo "Installed PR Atlas from the Chrome Web Store? You're done: reload your GitHub tabs."
+echo "Last step, in Chrome:"
+echo "  • Got PR Atlas from the Chrome Web Store? You're done: reload your GitHub tabs."
+echo "  • Otherwise open chrome://extensions, switch on Developer mode (top right),"
+echo "    click Load unpacked, press ⌘⇧G, paste $DEST and click Select."
+echo "    Already loaded from $DEST? Just press reload ↻ on PR Atlas there."
 echo
-echo "Otherwise, in Chrome:"
-echo "  1. Switch on Developer mode (top right of chrome://extensions)"
-echo "  2. Load unpacked → choose $DEST   (⌘⇧G in the picker, paste the path)"
-echo "  Already loaded? Just press the reload ↻ button on PR Atlas there."
+echo "Then open a pull request on github.com and press ⌥⇧A."

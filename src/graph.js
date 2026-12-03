@@ -156,15 +156,15 @@ var GraphView = (() => {
           el('circle', { class: 'badge', cx: 21, cy: n.h / 2, r: 11 }, g);
           const bt = el('text', { class: 'badge-t', x: 21, y: n.h / 2 + 4 }, g); bt.textContent = n.badge;
         }
-        const t = el('text', { class: 'title', x: tx, y: n.sub ? Math.round(n.h * 0.43) : n.h / 2 + 5 }, g); t.textContent = clip(n.title, Math.floor((n.w - tx - 12) / 7.3));
+        const t = el('text', { class: 'title', x: tx, y: n.sub ? Math.round(n.h * 0.43) : n.h / 2 + 5 }, g); t.textContent = clip(n.title, Math.floor((n.w - tx - 10) / 7.1));
         if (n.sub) { const s = el('text', { class: 'sub', x: tx, y: Math.round(n.h * 0.75) }, g); s.textContent = clip(n.sub, Math.floor((n.w - tx - 50) / 6.2)); }
         if (n.churn) {
           const total = n.churn.add + n.churn.del, bw = 34, ax = n.w - bw - 10;
           const addW = total ? Math.max(n.churn.add ? 2 : 0, Math.round(bw * n.churn.add / total)) : 0;
-          const by = Math.round(n.h * 0.66);
+          const by = Math.round(n.h * 0.75) - 4;
           el('rect', { class: 'ch-add', x: ax, y: by, width: addW, height: 4, rx: 2 }, g);
           el('rect', { class: 'ch-del', x: ax + addW, y: by, width: bw - addW, height: 4, rx: 2 }, g);
-          const ct = el('text', { class: 'ch-t', x: n.w - 10, y: Math.round(n.h * 0.52) }, g); ct.textContent = total > 999 ? (total / 1000).toFixed(1) + 'k' : String(total);
+          
         }
         if (n.status === 'added' || n.status === 'deleted' || n.status === 'renamed') {
           el('circle', { class: 'st st-' + n.status, cx: n.w - 6, cy: 6, r: 4 }, g);

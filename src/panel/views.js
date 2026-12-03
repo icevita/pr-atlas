@@ -9,7 +9,7 @@ import { setReviewed } from './viewed.js';
 import { cancelJob, checkClaude, estimate, maybeAutoRun, openShare, renderJobs, runAtlas, runUpdate, useSharedOld } from './claude.js';
 import { continueReview, jumpLines, nextIdea, openIdea, openInDiff, openItem, resumeTarget, reviewAndNext, setCurrent, setMode, showOverview, sideOf, spotLabel, step, toggleReviewed } from './nav.js';
 import { renderStage } from './diagrams.js';
-import { friendlyError, installCmd, installWhere, openAsk } from './modals.js';
+import { claudeStep, friendlyError, installCmd, installWhere, openAsk } from './modals.js';
 import { load } from './main.js';
 export function renderAll(fitMap) {
   if (!ui.overlay) return;
@@ -46,7 +46,7 @@ function sourceLine() {
   const sh = S.cache.shared;
   const lead = sh ? 'Shared by ' + (sh.by ? '@' + sh.by : 'a teammate') + (sh.byAuthor ? ' (the PR’s author)' : '') + (sh.at ? ' · ' + ago(Date.parse(sh.at)) : '') : 'Claude read ' + where + (bits.length ? ' · ' + bits.join(' · ') : '');
   return h('div', { class: 'pa-src-wrap' },
-    h('div', { class: 'pa-src' + (m.repo === false || old ? ' warn' : ''), title: tip }, svgIcon('spark'),
+    h('div', { class: 'pa-src' + (old ? ' warn' : ''), title: tip }, svgIcon('spark'),
       h('span', { class: 'pa-grow' }, lead, sh && sh.url ? [' · ', h('a', { href: sh.url, target: '_blank', rel: 'noopener', class: 'pa-ref' }, 'comment')] : '', old && !sh ? '. Made with an older prompt: re-run for shorter, sharper notes.' : ''),
       h('button', { class: 'pa-link-btn', title: 'Analyze the PR again from scratch (C)', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')),
     S.stale || sh ? '' : h('div', { class: 'pa-share-row' },
@@ -131,7 +131,7 @@ export function logItems(job) { const l = job.log.slice(-5); return l.map((t, i)
 function setupCard() {
   return h('div', { class: 'pa-card' }, h('h3', {}, 'Connect Claude Code'), h('p', { class: 'pa-sub' }, friendlyError(S.claude.error)),
     h('ol', { class: 'pa-steps-ol' },
-      h('li', {}, 'Run ', h('code', {}, 'claude'), ' once in Terminal and sign in.'),
+      claudeStep(),
       h('li', {}, installWhere, installCmd())),
     h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'));
 }
@@ -212,6 +212,7 @@ function overview() {
   const bits = [h('b', {}, v.ideas.length + (v.ideas.length === 1 ? ' idea' : ' ideas')), close + ' file' + (close === 1 ? '' : 's') + ' to read closely'];
   if (quick) bits.push(quick + ' to glance at'); if (skim) bits.push(skim + ' to skim');
   box.append(h('p', { class: 'pa-plan' }, ...bits.flatMap((b, i) => i ? [' · ', b] : [b])));
+  if (S.atlas?._meta?.repo === false && !S.cache.shared) box.append(h('div', { class: 'pa-limit', title: 'Claude could not clone the repository, so it saw only the changed lines. Ideas and risks may miss context from the rest of the code. Log in with gh (gh auth login) and re-run.' }, h('span', { class: 'pa-limit-k' }, 'Diff only'), 'Claude saw only the changed lines, not the repo. ', h('button', { class: 'pa-link-btn', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')));
   const high = (S.atlas?.risks || []).filter(r => r.severity === 'high' && v.byPath.get(r.path)).slice(0, 2);
   if (high.length) box.append(h('div', { class: 'pa-watch' }, h('div', { class: 'pa-watch-k' }, 'Watch out'),
     ...high.map(r => { const n = v.byPath.get(r.path); return h('button', { class: 'pa-watch-r', title: 'Show in the PR', onclick: () => { S.overview = false; if (r.line) jumpLines(n, r.line, r.line); else { setCurrent(n.id); openInDiff(n.id); } } },
