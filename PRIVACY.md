@@ -1,17 +1,17 @@
 # Privacy
 
-Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your Mac. The only outside services involved are GitHub (where your PR already lives) and Anthropic (through your own Claude Code, under your own Claude account).
+Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your Mac. The only outside services involved are your code host (GitHub or GitLab, where your PR already lives) and the AI provider you choose: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), under your own account.
 
 ## What is sent where
 
 | What | Sent to | When |
 |---|---|---|
-| Request for the PR's diff and changed files | **github.com** / patch-diff.githubusercontent.com, with your existing browser login | When you open PR Atlas on a PR |
-| `git clone` / `git fetch` of the repo, and `gh` API calls (diff fallback, syncing "Viewed" ticks) | **GitHub**, with your git / `gh` credentials | When Claude analyzes a PR, or when a tick can't be synced on the page |
+| Request for the PR's diff and changed files | **github.com** / patch-diff.githubusercontent.com, or **gitlab.com** / your self-hosted GitLab, with your existing browser login | When you open PR Atlas on a PR or merge request |
+| `git clone` / `git fetch` of the repo, and `gh` API calls on GitHub (diff fallback, syncing "Viewed" ticks) | **GitHub** or **GitLab**, with your git / `gh` credentials | When the AI analyzes a PR, or when a tick can't be synced on the page |
 | A PR comment with the review guide | **GitHub**, visible to everyone who can see the PR | Only when you click **Share with team** and confirm |
-| The PR's diff and whatever code Claude chooses to read from the checkout, plus PR Atlas's instructions | **Anthropic**, via your local Claude Code (`claude -p`) | Only while the panel is open on a PR and an analysis runs (you can set it to always ask first) |
+| The PR's diff and whatever code the AI chooses to read from the checkout, plus PR Atlas's instructions | **Anthropic** (`claude -p`), **OpenAI** (`codex exec`) or **GitHub** (`copilot -p`), whichever AI you picked, via its local CLI | Only while the panel is open on a PR and an analysis runs (you can set it to always ask first) |
 
-What Anthropic receives is handled under your own Claude plan's terms, exactly as if you had run Claude Code on that repo yourself. If your company has rules about sending code to AI services, check them before using the ✦ Claude features. The quick outline (no AI) never leaves your browser.
+What your AI provider receives is handled under your own plan's terms, exactly as if you had run that CLI on the repo yourself. If your company has rules about sending code to AI services, check them before using the ✦ AI features. The quick outline (no AI) never leaves your browser.
 
 PR Atlas never sends anything to its author or to any third party.
 
@@ -29,13 +29,14 @@ All of it is private to your macOS user. To wipe it: remove the extension, run `
 
 | Permission | Why |
 |---|---|
-| `github.com`, `patch-diff.githubusercontent.com` | Read the PR diff; show the panel on PR pages |
-| `nativeMessaging` | Talk to the local Claude helper |
+| `github.com`, `patch-diff.githubusercontent.com`, `gitlab.com` | Read the PR / merge request diff; show the panel on those pages |
+| Optional: your self-hosted GitLab server | Asked only if you add your server in Settings → Self-hosted GitLab; PR Atlas then reads merge request pages there |
+| `nativeMessaging` | Talk to the local PR Atlas helper |
 | `sidePanel`, `scripting` | Open the panel on the current PR tab only |
 | `storage`, `unlimitedStorage` | Keep guides and ticks for big PRs |
 
 ## Safety around untrusted code
 
-A PR is code written by someone else, so the helper treats it as untrusted: Claude runs with read-only tools only (no shell, no edits, no web, no MCP), may read only the run folder and the PR checkout, and is refused `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support. Settings, hooks and `env` committed in the PR are never loaded, checkouts are made without symlinks, LFS filters or repo hooks, and your own working copies are never modified. See the [user guide](docs/USER-GUIDE.md#safety) for details.
+A PR is code written by someone else, so the helper treats it as untrusted: the AI runs read-only (no shell, no edits, no web, no MCP; Codex inside a sandbox with no network), may read only the run folder and the PR checkout, and is refused `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support. Settings, hooks and `env` committed in the PR are never loaded, checkouts are made without symlinks, LFS filters or repo hooks, and your own working copies are never modified. See the [user guide](docs/USER-GUIDE.md#safety) for details.
 
 Found a privacy or security problem? Please open a GitHub issue, or for anything sensitive, use GitHub's private vulnerability reporting on the repo.

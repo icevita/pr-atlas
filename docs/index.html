@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PR Atlas</title>
-<meta name="description" content="AI writes more code than anyone can read. PR Atlas, a free open-source Chrome extension, shows the main ideas of any GitHub pull request first and the files to read in the order the code runs.">
+<meta name="description" content="AI writes more code than anyone can read. PR Atlas, a free open-source Chrome extension, shows the main ideas of any GitHub pull request or GitLab merge request first and the files to read in the order the code runs.">
 <meta property="og:title" content="PR Atlas: understand any pull request, main ideas first">
 <meta property="og:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
 <meta property="og:image" content="img/github-idea.png">
@@ -121,16 +121,16 @@ footer .me{margin-right:auto;color:var(--ink)}
 <header class="band hero" id="top"><div class="wrap">
   <div class="hero-top">
     <h1>AI writes the code. You still have to understand it.</h1>
-    <p class="lead">PR Atlas turns any GitHub pull request, even a 300-file one your agent wrote overnight, into a short reading plan: the main ideas first, then the files behind each idea in the order the code runs, and what you can safely skim.</p>
+    <p class="lead">PR Atlas turns any GitHub pull request or GitLab merge request, even a 300-file one your agent wrote overnight, into a short reading plan: the main ideas first, then the files behind each idea in the order the code runs, and what you can safely skim.</p>
     <div class="cta">
-      <a class="btn p" href="#install">Install PR Atlas</a>
-      <a class="btn" href="https://github.com/icevita/pr-atlas">View source</a>
-      <span class="free">Free and open source, with no account needed.</span>
+      <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
+      <a class="btn" href="#install">How to set up</a>
+            <span class="free">Free and open source, with no account needed.</span>
     </div>
     <ul class="facts">
       <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
       <li><b>The right order</b>Files follow the code's flow, not the alphabet</li>
-      <li><b>Private by design</b>Runs on your Mac with your own Claude. No server, no tracking</li>
+      <li><b>Your AI, your Mac</b>Claude Code, Codex or Copilot, on the plan you already have. No server, no tracking</li>
       <li><b>Free, for good</b>Apache-2.0 licensed. Use it at work, fork it, improve it</li>
     </ul>
   </div>
@@ -205,41 +205,40 @@ footer .me{margin-right:auto;color:var(--ink)}
 
 <section class="band alt" id="how"><div class="wrap">
   <h2>How it works</h2>
-  <p class="lead">No PR Atlas cloud. A small helper on your Mac runs the Claude Code you already have, on a private cache copy of the repo.</p>
+  <p class="lead">No PR Atlas cloud. A small helper on your Mac runs the AI coding agent you already have (Claude Code, OpenAI Codex or GitHub Copilot CLI) on a private cache copy of the repo. Works on GitHub, gitlab.com and self-hosted GitLab.</p>
   <div class="flow">
     <div><h3>Quick outline</h3><p>The extension downloads the PR diff with your GitHub login and maps imports, calls and repeated edits in under a second.</p></div>
-    <div><h3>Your Claude reads it</h3><p>The helper checks out the PR in a cache folder and runs <code>claude -p</code> with read-only tools: Read, Grep, Glob. It can't run commands, edit files or browse the web.</p></div>
-    <div><h3>A checked guide</h3><p>Claude returns ideas, flow order, checks and code spots. The helper makes sure every changed file is accounted for.</p></div>
-    <div><h3>Saved per version</h3><p>Usually 1 to 5 minutes, then cached. Reopening is instant and uses your Claude subscription, not API billing.</p></div>
+    <div><h3>Your AI reads it</h3><p>The helper checks out the PR in a cache folder and runs your AI read-only: <code>claude -p</code> with Read, Grep and Glob, Codex in a no-network sandbox, or Copilot with only view, grep and glob. It can't run commands, edit files or browse the web.</p></div>
+    <div><h3>A checked guide</h3><p>The AI returns ideas, flow order, checks and code spots. The helper makes sure every changed file is accounted for.</p></div>
+    <div><h3>Saved per version</h3><p>Usually 1 to 5 minutes, then cached. Reopening is instant, and runs use your subscription, not API billing.</p></div>
   </div>
 </div></section>
 
 <section class="band" id="privacy"><div class="wrap">
-  <h2>Your code stays between you, GitHub and your Claude</h2>
+  <h2>Your code stays between you, your code host and your AI</h2>
   <div class="grid3">
-    <div class="card"><h3>No server, no tracking</h3><p>The extension talks only to github.com. The helper talks only to GitHub and to Anthropic through your own Claude Code account.</p></div>
-    <div class="card"><h3>PR code is untrusted</h3><p>Claude can't run commands, edit files, browse, or read your ~/.ssh, ~/.aws or Keychains. Hooks and settings committed in the PR are never loaded.</p></div>
+    <div class="card"><h3>No server, no tracking</h3><p>The extension talks only to GitHub or GitLab. The helper talks only to them and to your AI provider (Anthropic, OpenAI or GitHub) through your own account.</p></div>
+    <div class="card"><h3>PR code is untrusted</h3><p>The AI can't run commands, edit files, browse, or read your ~/.ssh, ~/.aws or Keychains. Hooks and settings committed in the PR are never loaded.</p></div>
     <div class="card"><h3>Your repos untouched</h3><p>Everything happens in a private cache folder. Your working copies are never modified. <a href="https://github.com/icevita/pr-atlas/blob/main/PRIVACY.md">Full privacy note</a></p></div>
   </div>
 </div></section>
 
 <section class="band alt" id="install"><div class="wrap install">
   <div>
-    <h2>Install free in about a minute</h2>
-    <p class="req">Needs a Mac, Chrome 116+ (or Brave, Edge, Arc), and <a href="https://claude.com/claude-code">Claude Code</a> signed in. The GitHub CLI is optional, for private repos.</p>
+    <h2>Set up free in about a minute</h2>
+    <p class="req">Needs a Mac, Chrome 116+ (or Brave, Edge, Arc), and one AI coding CLI signed in: <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://developers.openai.com/codex/cli">Codex</a> or <a href="https://docs.github.com/copilot/how-tos/copilot-cli">Copilot CLI</a>. The GitHub CLI is optional, for private repos.</p>
     <ol class="steps">
-      <li>Make sure <a href="https://claude.com/claude-code">Claude Code</a> is installed and signed in. PR Atlas uses the <b>claude</b> command in Terminal; the desktop app alone doesn't add it.</li>
-      <li>Open the <b>Terminal</b> app (⌘ Space, type Terminal). Use plain Terminal, not a Claude Code prompt.</li>
-      <li>Paste the command on the right and press Enter. It downloads PR Atlas to <b>~/PR-Atlas</b> and connects it to Claude Code.</li>
-      <li>In <b>chrome://extensions</b>, switch on <b>Developer mode</b>, click <b>Load unpacked</b>, press ⌘⇧G and paste <b>~/PR-Atlas</b>.</li>
-      <li>Open any pull request on GitHub and press <b>⌥⇧A</b>.</li>
+      <li><a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add PR Atlas to Chrome</b></a> from the Chrome Web Store.</li>
+      <li>Make sure Claude Code, Codex or Copilot CLI is installed and signed in in Terminal (the <b>claude</b>, <b>codex</b> or <b>copilot</b> command; desktop apps alone don't add it). With more than one, pick in Settings.</li>
+      <li>Open the <b>Terminal</b> app (⌘ Space, type Terminal), paste the command on the right and press Enter. It installs the small helper that lets PR Atlas use your AI.</li>
+      <li>Open any pull request on GitHub, or a merge request's Changes tab on GitLab, and press <b>⌥⇧A</b>.</li>
     </ol>
   </div>
   <div>
     <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy">Copy</button></div>
-    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">One command sets up both parts: the extension folder and the small Mac helper that lets it use your Claude Code. After that, updates are one click: Settings in the panel shows <b>Update</b> when a new version is out.</p>
-    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Got PR Atlas from the Chrome Web Store? Do steps 1 to 3 only.</p>
-    <p style="color:var(--mute);font-size:15px;margin:0">Prefer doing it by hand? See the <a href="https://github.com/icevita/pr-atlas#install">install guide</a>. Without the helper the extension still shows a quick outline, no AI.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Chrome doesn't let extensions install apps, so the helper is one Terminal command, once. Chrome keeps the extension up to date for you.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Without the helper, PR Atlas still shows a quick outline of the PR, without AI.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0">Developer, or want the newest build first? Install from <a href="https://github.com/icevita/pr-atlas#install-from-github-for-developers">GitHub</a> instead.</p>
   </div>
 </div></section>
 

@@ -2,7 +2,7 @@
 // file is rendered there, otherwise through gh (GraphQL); GitHub's state is read the same two ways. The last state
 // seen on GitHub is remembered per PR, so on open we can tell who changed a file since: GitHub's change wins if
 // GitHub changed, ours is sent if we did.
-import { S, TAB, syncOn, ui } from './state.js';
+import { S, TAB, isGitHub, site, syncOn, ui } from './state.js';
 import { toast } from './dom.js';
 import { put, saveReviewed } from './store.js';
 import { checkClaude, helperOk, hostCall } from './claude.js';
@@ -17,7 +17,7 @@ export function setReviewed(n, on, fromGitHub) {
 const prRef = pr => ({ owner: pr.owner, repo: pr.repo, number: pr.number });
 async function ghReady() {
   if (S.claude.status === 'checking' || S.claude.status === 'unknown') await checkClaude();
-  return S.claude.status === 'ok' && helperOk() && S.claude.gh !== false;
+  return isGitHub() && S.claude.status === 'ok' && helperOk() && S.claude.gh !== false; // the API side is GitHub's (gh); GitLab keeps Viewed in the browser
 }
 let ghvTimer = 0;
 function markGh(paths, on) {
@@ -28,7 +28,7 @@ function markGh(paths, on) {
 }
 function viewedTrouble(err) {
   if (ui.viewedWarned) return; ui.viewedWarned = true;
-  toast('Could not update GitHub’s “Viewed” for some files: ' + String(err || 'unknown error').replace(/^GitHub:\s*/, '').slice(0, 140), 6000);
+  toast('Could not update ' + site() + '’s “Viewed” for some files: ' + String(err || 'unknown error').replace(/^GitHub:\s*/, '').slice(0, 140), 6000);
 }
 async function pushViewed(paths, on) {
   if (!syncOn() || !paths.length || !TAB || !S.pr) return;
@@ -67,7 +67,7 @@ export async function syncViewed() {
   for (const p of untick) S.reviewed.delete(p);
   if (tick.length || untick.length) {
     saveReviewed(); renderAll();
-    toast('Matched GitHub’s “Viewed”: ' + [tick.length ? tick.length + ' file' + (tick.length === 1 ? '' : 's') + ' ticked' : '', untick.length ? untick.length + ' unticked' : ''].filter(Boolean).join(', '));
+    toast('Matched ' + site() + '’s “Viewed”: ' + [tick.length ? tick.length + ' file' + (tick.length === 1 ? '' : 's') + ' ticked' : '', untick.length ? untick.length + ' unticked' : ''].filter(Boolean).join(', '));
   }
   if (on.length) pushViewed(on, true);
   if (off.length) pushViewed(off, false);

@@ -1,5 +1,5 @@
 """Tests for host/pr_atlas_host.py. Run: python3 -m unittest tests/test_host.py  (PA_HOST=/path/to/pr_atlas_host.py to test another copy)
-No real git, gh or claude is run: subprocess calls are stubbed."""
+No real git, gh, claude, codex or copilot is run: subprocess calls are stubbed."""
 import base64, gzip, importlib.util, json, os, re, sys, tempfile, threading, time, unittest
 from pathlib import Path
 
@@ -174,12 +174,15 @@ class Names(unittest.TestCase):
 
 
 class FakeProc:
-    def __init__(self, result):
+    def __init__(self, result, events=None):
         import io
         self.stdin = io.StringIO()
-        self.stdout = io.StringIO(json.dumps({"type": "result", "subtype": "success", "result": json.dumps(result), "usage": {}}) + "\n")
+        if events is None:
+            events = [{"type": "result", "subtype": "success", "result": json.dumps(result), "usage": {}}]
+        self.stdout = io.StringIO("".join(json.dumps(e) + "\n" for e in events))
         self.stderr = io.StringIO("")
         self.pid = 4242
+        self.returncode = 0
 
     def wait(self):
         return 0
@@ -204,7 +207,7 @@ class ClaudeRun(unittest.TestCase):
     def run_with(self, help_text):
         self.h.claude_flags = lambda c, e: help_text
         payload = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": "diff --git a/src/a.js b/src/a.js\n", "files": [{"path": "src/a.js"}]}
-        data = self.h.run_claude("atlas", payload, "j")
+        data = self.h.run_agent("atlas", payload, "j")
         return data, self.calls[-1][0], self.calls[-1][1]
 
     def test_never_loads_project_settings_from_the_pr(self):
@@ -229,9 +232,133 @@ class ClaudeRun(unittest.TestCase):
         self.h.claude_flags = lambda c, e: "--setting-sources"
         payload = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": "diff --git a/src/a.js b/src/a.js\n",
                    "files": [{"path": "src/a.js"}], "model": "--dangerously-skip-permissions"}
-        self.h.run_claude("atlas", payload, "j")
+        self.h.run_agent("atlas", payload, "j")
         self.assertNotIn("--dangerously-skip-permissions", self.calls[-1][0])
 
+
+
+GUIDE = {"summary": "s", "ideas": [{"title": "t", "files": [{"path": "src/a.js"}]}]}
+PAYLOAD = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": "diff --git a/src/a.js b/src/a.js\n", "files": [{"path": "src/a.js"}]}
+
+
+class OtherAgents(unittest.TestCase):
+    def setUp(self):
+        self.h = load()
+        h = self.h
+        h.which = lambda name, env: "/usr/bin/" + name
+        self.wt = Path(tempfile.mkdtemp())
+        h.prepare_checkout = lambda pr, job, env: (self.wt, "a" * 40)
+        h.tighten = lambda *a, **k: None
+        self.progress = []
+        h.progress = lambda job, text: self.progress.append(text)
+        h._file_index = ["src/a.js"]
+        self.calls = []
+        self.events = []
+
+        def popen(cmd, cwd=None, **kw):
+            self.calls.append((cmd, cwd))
+            return FakeProc(None, self.events)
+        h.subprocess.Popen = popen
+
+    def run_agent(self, agent, events, **extra):
+        self.events = events
+        data = self.h.run_agent("atlas", dict(PAYLOAD, agent=agent, **extra), "j")
+        return data, self.calls[-1][0], self.calls[-1][1]
+
+    def codex_ok(self):
+        return [{"type": "thread.started", "thread_id": "t"},
+                {"type": "item.started", "item": {"id": "1", "type": "command_execution", "command": "/bin/zsh -lc 'cat files/0000.diff'"}},
+                {"type": "error", "message": "Reconnecting... 2/5"},
+                {"type": "item.completed", "item": {"id": "2", "type": "agent_message", "text": json.dumps(GUIDE)}},
+                {"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 40, "output_tokens": 7}}]
+
+    def test_codex_reads_only_our_folders_without_network(self):
+        data, cmd, cwd = self.run_agent("codex", self.codex_ok(), model="gpt-x", effort="high")
+        self.assertEqual(cmd[:2], ["/usr/bin/codex", "exec"])
+        self.assertEqual(data["ideas"][0]["title"], "t")
+        self.assertEqual(data["_meta"]["usage"]["agent"], "codex")
+        self.assertEqual(data["_meta"]["usage"]["in"], 100)
+        perm = next(c for c in cmd if c.startswith("permissions.pratlas.filesystem="))
+        self.assertIn('":root"="deny"', perm)
+        self.assertIn(json.dumps(str(self.wt.resolve())) + '="read"', perm)
+        self.assertRegex(perm, r'"[^"]*\.codex"="deny"')
+        self.assertIn('default_permissions="pratlas"', cmd)
+        self.assertIn("project_doc_max_bytes=0", cmd)
+        self.assertIn("--ignore-user-config", cmd)
+        self.assertIn("--ephemeral", cmd)
+        for bad in ("--sandbox", "-s", "--dangerously-bypass-approvals-and-sandbox", "--full-auto", "--approve-for-me", "--trust"):
+            self.assertNotIn(bad, cmd)
+        self.assertEqual(cmd[cmd.index("-m") + 1], "gpt-x")
+        self.assertIn('model_reasoning_effort="high"', cmd)
+        self.assertEqual(cmd[-1], "-")
+        self.assertIn("Reading the diff of src/a.js", self.progress)
+
+    def test_codex_failure_says_how_to_sign_in(self):
+        with self.assertRaises(RuntimeError) as e:
+            self.run_agent("codex", [{"type": "turn.failed", "error": {"message": "401 Unauthorized: not signed in"}}])
+        self.assertIn("codex", str(e.exception))
+        self.assertIn("sign in", str(e.exception))
+
+    def test_copilot_has_only_read_tools(self):
+        ev = [{"type": "session.start", "data": {"selectedModel": "m1"}},
+              {"type": "tool.execution_start", "data": {"toolName": "view", "arguments": {"path": "/x/files/0000.diff"}}},
+              {"type": "assistant.message", "data": {"content": "Looking at the diff", "toolRequests": [{}]}},
+              {"type": "assistant.usage", "data": {"model": "m1", "inputTokens": 50, "outputTokens": 5}},
+              {"type": "assistant.message", "data": {"content": json.dumps(GUIDE)}},
+              {"type": "result", "exitCode": 0, "usage": {"premiumRequests": 1}}]
+        data, cmd, cwd = self.run_agent("copilot", ev, model="--yolo")
+        self.assertEqual(data["ideas"][0]["title"], "t")
+        self.assertEqual(data["_meta"]["usage"]["premium"], 1)
+        self.assertEqual(Path(cwd).resolve(), self.wt.resolve())
+        i = cmd.index("--available-tools")
+        self.assertEqual(cmd[i + 1:i + 4], ["view", "grep", "glob"])
+        self.assertTrue(cmd[i + 4].startswith("--"))
+        j = cmd.index("--deny-tool")
+        self.assertEqual(cmd[j + 1:j + 5], ["shell", "write", "url", "memory"])
+        for need in ("--disable-builtin-mcps", "--no-custom-instructions", "--disallow-temp-dir", "--no-ask-user"):
+            self.assertIn(need, cmd)
+        for bad in ("--yolo", "--allow-all", "--allow-all-tools", "--allow-all-paths", "--trust-folder", "--model"):
+            self.assertNotIn(bad, cmd)  # the model "--yolo" is not a valid model name, so no --model at all
+        self.assertIn("Reading the diff of src/a.js", self.progress)
+
+    def test_copilot_error(self):
+        with self.assertRaises(RuntimeError) as e:
+            self.run_agent("copilot", [{"type": "session.error", "data": {"message": "Authentication failed"}}, {"type": "result", "exitCode": 1}])
+        self.assertIn("/login", str(e.exception))
+
+    def test_unknown_or_missing_agent(self):
+        with self.assertRaises(RuntimeError):
+            self.run_agent("gpt", [])
+        self.h.which = lambda name, env: None
+        with self.assertRaises(RuntimeError) as e:
+            self.run_agent("copilot", [])
+        self.assertIn("Copilot CLI not found", str(e.exception))
+
+    def test_prompt_names_the_tools_of_each_agent(self):
+        d = Path(tempfile.mkdtemp())
+        self.assertIn("Read, Grep and Glob", self.h.build_prompt("atlas", PAYLOAD, d, True, "claude"))
+        self.assertIn("view, grep and glob", self.h.build_prompt("atlas", PAYLOAD, d, True, "copilot"))
+        self.assertIn("read-only shell commands", self.h.build_prompt("atlas", PAYLOAD, d, True, "codex"))
+        self.assertNotIn("{tools}", self.h.build_prompt("explain", dict(PAYLOAD, focus="src/a.js"), d, True, "codex"))
+
+    def test_results_are_cached_per_agent(self):
+        self.assertNotEqual(self.h.job_key("atlas", dict(PAYLOAD, agent="codex")), self.h.job_key("atlas", dict(PAYLOAD, agent="copilot")))
+        self.assertEqual(self.h.job_key("atlas", PAYLOAD), self.h.job_key("atlas", dict(PAYLOAD, agent="claude")))
+
+    def test_ping_lists_installed_agents(self):
+        h = self.h
+        h.which = lambda name, env: "/usr/bin/" + name if name in ("codex", "git") else None
+        h.run = lambda cmd, **kw: "codex-cli 0.173.0\n"
+        r = h.ping()
+        self.assertEqual(r["type"], "pong")
+        self.assertEqual(r["agents"], {"claude": None, "codex": "0.173.0", "copilot": None})
+        h.which = lambda name, env: None
+        self.assertEqual(h.ping()["type"], "status-error")
+
+    def test_describe_command(self):
+        root = Path("/r")
+        self.assertEqual(self.h.describe_command("/bin/zsh -lc 'rg -n \"createOrder\" src'", root), "Searching for “createOrder”")
+        self.assertEqual(self.h.describe_command("/bin/zsh -lc 'sed -n 1,80p /r/src/x.js'", root), "Reading src/x.js")
 
 class Checkout(unittest.TestCase):
     def test_worktree_without_symlinks_lfs_or_hooks(self):
@@ -260,6 +387,48 @@ class Checkout(unittest.TestCase):
                           ("https://github.com/me/r.git", "https://github.com/o/r.git"), ("", "https://github.com/o/r.git")]:
             h.run = lambda cmd, cwd=None, env=None, timeout=300, check=True, url=url: url
             self.assertEqual(h.pr_remote("git", Path("/x"), "o", "r", {}), want, url)
+
+    def test_gitlab_merge_request_checkout(self):
+        h = load()
+        h.which = lambda name, env: "/usr/bin/" + name
+        cmds = []
+
+        def run(cmd, cwd=None, env=None, timeout=300, check=True):
+            cmds.append(cmd)
+            if "clone" in cmd:
+                Path(cmd[-1]).mkdir(parents=True, exist_ok=True)
+                (Path(cmd[-1]) / "HEAD").write_text("x")
+            return "c" * 40 if "rev-parse" in cmd else ""
+        h.run = run
+        h.progress = lambda job, text: None
+        wt, head = h.prepare_checkout({"kind": "gitlab", "host": "git.corp.io", "owner": "team/sub", "repo": "app", "number": 9}, "j", h.env_for_tools())
+        clone = [c for c in cmds if "clone" in c][0]
+        self.assertNotIn("/usr/bin/gh", clone, "gh is GitHub only")
+        self.assertIn("https://git.corp.io/team/sub/app.git", clone)
+        fetch = [c for c in cmds if "fetch" in c][0]
+        self.assertIn("+refs/merge-requests/9/head:refs/pr-atlas/9", fetch)
+        self.assertIn("gl__git.corp.io__team__sub__app", str(wt))
+
+    def test_pr_references_are_checked(self):
+        h = load()
+        self.assertEqual(h.pr_site({"kind": "gitlab", "owner": "g/s", "repo": "p", "number": 1})[1], "gitlab.com")
+        for bad in ({"kind": "gitlab", "host": "-x", "owner": "g", "repo": "p", "number": 1},
+                    {"kind": "gitlab", "host": "a b", "owner": "g", "repo": "p", "number": 1},
+                    {"kind": "gitlab", "owner": "g/../x", "repo": "p", "number": 1},
+                    {"kind": "gitlab", "owner": "g//x", "repo": "p", "number": 1},
+                    {"kind": "github", "owner": "g/s", "repo": "p", "number": 1},
+                    {"kind": "bitbucket", "owner": "g", "repo": "p", "number": 1}):
+            with self.assertRaises(RuntimeError, msg=bad):
+                h.pr_site(bad)
+
+    def test_gitlab_jobs_and_prompt(self):
+        h = load()
+        gh = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": "d"}
+        gl = {"pr": {"kind": "gitlab", "host": "gitlab.com", "owner": "o", "repo": "r", "number": 1}, "diff": "d"}
+        self.assertNotEqual(h.job_key("atlas", gh), h.job_key("atlas", gl))
+        d = Path(tempfile.mkdtemp())
+        self.assertIn("GitLab merge request", h.build_prompt("atlas", dict(gl, files=[]), d, True))
+        self.assertIn("GitHub pull request", h.build_prompt("atlas", dict(gh, files=[]), d, True))
 
 class Jobs(unittest.TestCase):
     def test_rerun_does_not_return_the_old_result(self):

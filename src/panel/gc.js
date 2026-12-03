@@ -2,7 +2,7 @@
 // opened within MAX_AGE. Each PR keeps four keys: guide, review ticks, position, GitHub's Viewed state.
 // Pure functions (store.js does the reading and writing), so they can be tested in Node.
 export const INDEX_KEY = 'pa:index', MAX_PRS = 300, MAX_AGE = 90 * 864e5;
-const PR_KEY_RE = /^pa:(?:(?:visited|sel|ghv):)?(.+#\d+)$/;
+const PR_KEY_RE = /^pa:(?:(?:visited|sel|ghv):)?(.+[#!]\d+)$/;
 export const prKeys = key => ['pa:' + key, 'pa:visited:' + key, 'pa:sel:' + key, 'pa:ghv:' + key];
 
 // which PRs to keep, and which storage keys to drop

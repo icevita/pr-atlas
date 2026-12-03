@@ -6,10 +6,11 @@
 
 <p align="center">
   <b>AI writes the code. You still have to understand it.</b><br>
-  A Chrome extension that shows the main ideas of any GitHub pull request first, then the files to read in the order the code runs. Powered by <i>your own</i> local Claude Code.
+  A Chrome extension that shows the main ideas of any GitHub pull request or GitLab merge request first, then the files to read in the order the code runs. Powered by <i>your own</i> local AI: Claude Code, OpenAI Codex or GitHub Copilot CLI.
 </p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add to Chrome</b></a> ·
   <a href="https://icevita.github.io/pr-atlas/">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/USER-GUIDE.md">User guide</a> ·
@@ -56,49 +57,57 @@ More: progress saved per PR version, new commits never trigger a silent re-run (
 
 ## Install
 
-**You need:** a Mac, Chrome 116+ (or Brave, Edge, Arc, Vivaldi), and [Claude Code](https://claude.com/claude-code) signed in. The [GitHub CLI](https://cli.github.com) `gh` is optional, for private repos.
+**You need:** a Mac, Chrome 116+ (or Brave, Edge, Arc, Vivaldi), and one AI coding CLI signed in: [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli) or [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli). Works on GitHub, gitlab.com and self-hosted GitLab. The [GitHub CLI](https://cli.github.com) `gh` is optional, for private repos.
 
-PR Atlas has two parts: the Chrome extension and a small Mac helper that lets it use your Claude Code. Chrome doesn't let extensions install apps, so one Terminal command sets up both.
+PR Atlas has two parts: the Chrome extension and a small Mac helper that lets it use your AI. Chrome doesn't let extensions install apps, so the helper is one Terminal command.
 
-**1. Make sure Claude Code is installed and signed in.** PR Atlas uses the `claude` command-line tool. Having the Claude desktop app isn't enough, because it doesn't add `claude` to Terminal. No `claude` yet? Install it with `curl -fsSL https://claude.ai/install.sh | bash` and sign in with the same Claude account.
+**1. [Add PR Atlas to Chrome](https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc)** from the Chrome Web Store.
 
-**2. Open the Terminal app** (`⌘ Space`, type **Terminal**, press Enter). Use this plain Terminal window, not a Claude Code prompt.
+**2. Make sure your AI CLI is installed and signed in.** PR Atlas runs one of these in Terminal. Desktop apps alone don't add the command.
 
-**3. Paste this into Terminal and press Enter:**
+| AI | Command | Install |
+|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` |
+| [OpenAI Codex](https://developers.openai.com/codex/cli) | `codex` | `brew install codex` |
+| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | `copilot` | `brew install copilot-cli` (needs a Copilot plan) |
+
+Run the command once to sign in. With more than one installed, pick in Settings → **AI**.
+
+**3. Install the helper.** Open the Terminal app (`⌘ Space`, type **Terminal**, press Enter). Use this plain Terminal window, not a Claude Code prompt. Paste this and press Enter:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
 ```
 
-It downloads PR Atlas to `~/PR-Atlas` and connects it to Claude Code. It ends with a self-test: `"type": "pong"` with your Claude Code version means the helper works.
+It ends with a self-test: `"type": "pong"` with your AI's version means the helper works.
 
-**4. Add the extension to Chrome.** Open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked**, press `⌘⇧G`, paste `~/PR-Atlas`, and click **Select**.
+**4. Try it.** Open any pull request on github.com, or a merge request's **Changes** tab on GitLab, and press **⌥⇧A** (or click the PR Atlas icon). Chrome keeps PR Atlas up to date for you.
 
-**5. Try it.** Open any pull request on github.com and press **⌥⇧A** (or click the PR Atlas icon).
+### Install from GitHub (for developers)
 
-**Updates are one click.** When a new version is on GitHub, the settings gear in the panel gets a dot and Settings shows **Update to X.Y.Z**. PR Atlas downloads it, keeps a backup and restarts itself. (Running the step 3 command again also updates.)
+Want the newest build before it reaches the store, or to hack on it? Do step 2, run the step 3 command (it also downloads PR Atlas to `~/PR-Atlas`), then open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked**, press `⌘⇧G`, paste `~/PR-Atlas`, and click **Select**. Use either the store version or this one, not both.
 
-**Installed from the Chrome Web Store?** Do steps 1 to 3 only. The store version has no helper inside, and the command installs it.
+Updates are one click: when a new version is on GitHub, the settings gear in the panel gets a dot and Settings shows **Update to X.Y.Z**. PR Atlas downloads it, keeps a backup and restarts itself.
 
-**Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder. In Terminal, run `zsh /path/to/pr-atlas/Install.command`, then do step 4 with that folder.
+**Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder, run `zsh /path/to/pr-atlas/Install.command` in Terminal, then Load unpacked that folder.
 
-To remove the Claude connection, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` in Terminal, then remove the extension in `chrome://extensions`.
+To remove the AI connection, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` in Terminal, then remove the extension in `chrome://extensions`.
 
-> **Not on a Mac?** The extension itself works in any Chromium browser and shows a quick outline of the PR without AI. The Claude helper is macOS-only for now. Linux and Windows installers are a great first contribution.
+> **Not on a Mac?** The extension itself works in any Chromium browser and shows a quick outline of the PR without AI. The helper is macOS-only for now. Linux and Windows installers are a great first contribution.
 
 ## How it works, in short
 
-1. The extension downloads the PR's diff with your existing GitHub login and builds a quick outline in under a second (imports, calls, repeated edits, generated files).
-2. A small local helper makes a private cache copy of the repo on your Mac and runs **your** Claude Code there with **read-only** tools (Read, Grep, Glob; no shell, no edits, no web).
-3. Claude returns a fixed JSON structure: summary, main ideas with files in flow order, what to check, code spots, skim groups and risks. The helper checks every changed file is accounted for.
+1. The extension downloads the PR's diff with your existing GitHub or GitLab login and builds a quick outline in under a second (imports, calls, repeated edits, generated files).
+2. A small local helper makes a private cache copy of the repo on your Mac and runs **your** AI there, **read-only**: Claude Code with Read, Grep and Glob, Codex in a sandbox with no network, or Copilot with only view, grep and glob. No shell, no edits, no web.
+3. The AI returns a fixed JSON structure: summary, main ideas with files in flow order, what to check, code spots, skim groups and risks. The helper checks every changed file is accounted for.
 4. Results are cached per PR version, so reopening is free.
 
-It uses your Claude subscription, not API billing. A typical run takes 1 to 5 minutes. Details are in the [user guide](docs/USER-GUIDE.md#how-it-works).
+It uses your existing subscription, not API billing. A typical run takes 1 to 5 minutes. Details are in the [user guide](docs/USER-GUIDE.md#how-it-works).
 
 ## Privacy and safety
 
-- **No PR Atlas server, no analytics, no tracking.** The extension talks only to github.com. The helper talks only to GitHub (git, `gh`) and to Anthropic through your own Claude Code.
-- PR code is treated as untrusted: Claude runs read-only, can't read your `~/.ssh`, `~/.aws`, Keychains and similar, and repo settings or hooks committed in the PR are never loaded.
+- **No PR Atlas server, no analytics, no tracking.** The extension talks only to GitHub or GitLab. The helper talks only to them (git, `gh`) and to your AI provider (Anthropic, OpenAI or GitHub) through your own CLI and account.
+- PR code is treated as untrusted: the AI runs read-only, can't read your `~/.ssh`, `~/.aws`, Keychains and similar, and repo settings or hooks committed in the PR are never loaded.
 - Your own working copies are never touched.
 
 Read [PRIVACY.md](PRIVACY.md) for exactly what is sent where and what is stored on your machine.

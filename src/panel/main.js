@@ -1,6 +1,6 @@
 // PR Atlas panel entry point (panel.html): builds the page, loads the PR (diff download, analysis in a worker),
 // keyboard shortcuts, messages from the page script, boot.
-import { S, TAB, WIDE, isReviewed, item, ui } from './state.js';
+import { S, TAB, WIDE, isReviewed, item, site, ui } from './state.js';
 import { closeModal, h, logo, modalOpen, svgIcon } from './dom.js';
 import { flushSaves, keepDiff, loadCache, takeHandoff, touchPR } from './store.js';
 import { currentPR, tabMeta, watchTab } from './tab.js';
@@ -26,7 +26,7 @@ function scaffold() {
       h('div', { class: 'pa-top-actions' },
         iconBtn('search', 'Find a file  ( / )', () => openSearch()),
         (ui.expandBtn = iconBtn(WIDE ? 'collapse' : 'expand', WIDE ? 'Back to the side panel (Esc)' : 'Full screen', () => expandFull())),
-        (ui.settingsBtn = iconBtn('settings', 'Claude connection & settings', () => openSettings())),
+        (ui.settingsBtn = iconBtn('settings', 'AI connection & settings', () => openSettings())),
         iconBtn('help', 'Keyboard shortcuts  ( ? )', () => openHelp()))));
   ui.route = h('aside', { class: 'pa-route' });
   ui.stage = h('section', { class: 'pa-stage' });
@@ -64,7 +64,7 @@ export async function load(force = false) {
   touchPR(pr.key);
   renderAll();
   clearTimeout(ui.retryTimer);
-  const slow = setTimeout(() => { if (S.loading && S.pr === pr) { S.loadNote = 'GitHub is slow to produce the diff. Still trying…'; renderAll(); } }, 3500);
+  const slow = setTimeout(() => { if (S.loading && S.pr === pr) { S.loadNote = site() + ' is slow to produce the diff. Still trying…'; renderAll(); } }, 3500);
   try {
     const got = await fetchDiffResilient(pr);
     clearTimeout(slow); S.loadNote = '';
@@ -99,11 +99,11 @@ async function fetchDiffResilient(pr) {
   const handed = await takeHandoff(pr);
   if (handed) return handed;
   try { return { diff: await GitHub.fetchDiff(pr), partial: [], via: 'web' }; } catch (e) {
-    if (e.status === 404 || !e.retry) throw e;
+    if (e.status === 404 || !e.retry || pr.kind === 'gitlab') throw e; // the gh fallback is GitHub's API
     S.loadNote = 'GitHub could not produce the diff (' + (e.status || 'network') + '). Fetching it through the GitHub CLI…'; renderAll();
     const st = await checkClaude();
     if (st.status !== 'ok') throw e;
-    if (!helperOk()) { const err = new Error(e.message + '. Update the Claude helper (run the installer again) so PR Atlas can load the diff through the GitHub CLI when this happens'); err.retry = true; err.status = e.status; throw err; }
+    if (!helperOk()) { const err = new Error(e.message + '. Update the PR Atlas helper (run the installer again) so PR Atlas can load the diff through the GitHub CLI when this happens'); err.retry = true; err.status = e.status; throw err; }
     const r = await hostCall('diff', { pr: { owner: pr.owner, repo: pr.repo, number: pr.number } }, 200000);
     if (r.ok && r.diff && r.diff.startsWith('diff --git')) return { diff: r.diff, partial: r.partial || [], via: r.via || 'gh' };
     const err = new Error(e.message + (r.error ? '. Loading it through the GitHub CLI failed too (' + String(r.error).replace(/^GitHub:\s*/, '').replace(/\.$/, '') + ')' : '')); err.retry = true; err.status = e.status;
@@ -142,7 +142,8 @@ async function indexFragments() {
   const v = S.view; if (!v) return;
   const map = new Map();
   for (const n of v.nodes.values()) {
-    let f = fragCache.get(n.path); if (!f) { f = await GitHub.fragment(n.path); fragCache.set(n.path, f); }
+    const ck = (S.pr?.kind === 'gitlab' ? 'gl:' : '') + n.path;
+    let f = fragCache.get(ck); if (!f) { f = await GitHub.fragment(n.path, S.pr); fragCache.set(ck, f); }
     map.set(f, n.id);
   }
   if (S.view !== v) return;

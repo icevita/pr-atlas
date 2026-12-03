@@ -1,6 +1,6 @@
 // The stage beside the guide: the map of the current idea (graph.js, layout.js) and Claude's data-flow
 // and sequence diagrams.
-import { A, ROLE_LABEL, S, WIDE, ui } from './state.js';
+import { A, ROLE_LABEL, S, WIDE, aiName, ui } from './state.js';
 import { clip, h, kbd, svgIcon } from './dom.js';
 import { findNode } from './richtext.js';
 import { runDiagram } from './claude.js';
@@ -67,9 +67,9 @@ export function renderDiagram(kind) {
     host.replaceChildren(bar, h('div', { class: 'pa-dempty' },
       h('div', { class: 'pa-dempty-art ' + kind }),
       h('h3', {}, kind === 'flow' ? 'How data moves through this PR' : 'Who calls whom, step by step'),
-      h('p', {}, kind === 'flow' ? 'Claude reads the code and draws inputs, transformations, storage and outputs. Every box links back to the code.' :
-        'Claude traces the main scenario this PR changes as a sequence of calls between components.'),
-      job ? h('div', { class: 'pa-inline-job big' }, h('span', { class: 'pa-dot' }), job.progress || 'Starting Claude…') :
+      h('p', {}, kind === 'flow' ? aiName() + ' reads the code and draws inputs, transformations, storage and outputs. Every box links back to the code.' :
+        aiName() + ' traces the main scenario this PR changes as a sequence of calls between components.'),
+      job ? h('div', { class: 'pa-inline-job big' }, h('span', { class: 'pa-dot' }), job.progress || 'Starting ' + aiName() + '…') :
         h('button', { class: 'pa-btn primary', onclick: () => runDiagram(kind, focusPath) }, svgIcon('spark'), 'Generate ' + label, kbd(kind === 'flow' ? 'D' : 'S'))));
     return;
   }

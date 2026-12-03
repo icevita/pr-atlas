@@ -1,5 +1,5 @@
 // Modals: find a file, keyboard help, settings, connecting Claude Code, and asking Claude about a file.
-import { S, pinned, syncOn, ui, wrapCode } from './state.js';
+import { AGENTS, AGENT_NAMES, S, agent, aiFull, aiName, pinned, site, syncOn, ui, wrapCode } from './state.js';
 import { closeModal, copyText, fmtUsd, h, kbd, logo, median, showModal, svgIcon, toast } from './dom.js';
 import { saveCache, saveSettings } from './store.js';
 import { renderMarkdown } from './richtext.js';
@@ -13,8 +13,8 @@ import { updateField } from './update.js';
 // (or updates) the repo in ~/PR-Atlas and runs host/Install-Claude-Helper.command, which registers
 // both extension IDs. It works from any folder, so no "run it from the PR Atlas folder" step.
 const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh';
-export const installWhere = 'Open the Terminal app (a regular terminal, not inside Claude Code) and paste:';
-export const claudeStep = () => h('li', {}, 'Make sure Claude Code is installed and signed in (PR Atlas uses the ', h('code', {}, 'claude'), ' command in Terminal; the Claude desktop app alone doesn\'t add it).');
+export const installWhere = 'Open the Terminal app (a regular terminal, not inside an AI tool) and paste:';
+export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command in Terminal; desktop apps alone don\'t add it.');
 export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
 // Ask Claude about a file: a modal, so the flow underneath never moves
 export function openAsk(n) {
@@ -61,9 +61,9 @@ export function openSearch() {
 }
 export function openHelp() {
   const rows = [
-    ['Review', [['Space', 'Start or continue; on a file: mark reviewed and go to the next'], ['J / K', 'Next / previous file'], ['N / P', 'Next / previous idea'], ['1 – 9', 'Show code spot 1–9 of the current file'], ['Enter', 'Show the current file in GitHub'], ['Esc', 'Back to all ideas'], ['E', 'Ask Claude about the current file'], ['/', 'Find a file']]],
-    ['With GitHub', [['Scroll', 'The panel follows the file you are reading in the diff'], ['Click', 'A file or a code spot scrolls GitHub to those exact lines'], ['⌥⇧A', 'Open or close PR Atlas on this tab'], ['⌥⇧J / ⌥⇧K', 'Next / previous file, even with the panel in the background']]],
-    ['Full screen', [['⤢', 'The expand button in the header opens the big view over the page'], ['Esc', 'Back to the side panel'], ['M', 'Map of the current idea (side panel)'], ['C', 'Run Claude again']]]
+    ['Review', [['Space', 'Start or continue; on a file: mark reviewed and go to the next'], ['J / K', 'Next / previous file'], ['N / P', 'Next / previous idea'], ['1 – 9', 'Show code spot 1–9 of the current file'], ['Enter', 'Show the current file in ' + site()], ['Esc', 'Back to all ideas'], ['E', 'Ask the AI about the current file'], ['/', 'Find a file']]],
+    ['With ' + site(), [['Scroll', 'The panel follows the file you are reading in the diff'], ['Click', 'A file or a code spot scrolls ' + site() + ' to those exact lines'], ['⌥⇧A', 'Open or close PR Atlas on this tab'], ['⌥⇧J / ⌥⇧K', 'Next / previous file, even with the panel in the background']]],
+    ['Full screen', [['⤢', 'The expand button in the header opens the big view over the page'], ['Esc', 'Back to the side panel'], ['M', 'Map of the current idea (side panel)'], ['C', 'Run the AI again']]]
   ];
   showModal(h('div', { class: 'pa-help' }, h('h3', {}, 'Keyboard & mouse'),
     h('div', { class: 'pa-help-grid' }, ...rows.map(([title, items]) => h('div', {}, h('h4', {}, title), ...items.map(([k, d]) => h('div', { class: 'pa-help-row' }, h('span', { class: 'keys' }, ...k.split(/\s+/).map(x => /^[\/|]$/.test(x) ? h('span', {}, x) : kbd(x))), h('span', {}, d)))))),
@@ -75,24 +75,72 @@ export function openSettings() {
     return s;
   };
   const st = S.claude;
-  const status = st.status === 'ok' ? h('div', { class: 'pa-ok' }, '● Connected to Claude Code ' + (st.version || '')) :
+  // opened while the connection check is still running: draw again when it answers
+  if (st.status === 'checking' || st.status === 'unknown') checkClaude().then(() => { if (ui.modal.querySelector('.pa-settings-main')) openSettings(); });
+  const status = st.status === 'ok' ? h('div', { class: 'pa-ok' }, '● Connected to ' + aiFull() + ' ' + ((st.agents || {})[agent()] || '')) :
     st.status === 'checking' ? h('div', {}, 'Checking…') :
       h('div', { class: 'pa-bad' }, '● ' + friendlyError(st.error), h('button', { class: 'pa-btn ghost', onclick: () => openSetup(st.error) }, 'How to connect'));
   showModal(h('div', { class: 'pa-settings pa-settings-main' }, h('h3', {}, 'Settings'),
-    h('div', { class: 'pa-field' }, h('label', {}, 'Claude connection'), status, h('button', { class: 'pa-btn ghost', onclick: () => { checkClaude(true).then(openSettings); } }, 'Re-check')),
+    h('div', { class: 'pa-field' }, h('label', {}, 'AI connection'), status, h('button', { class: 'pa-btn ghost', onclick: () => { checkClaude(true).then(openSettings); } }, 'Re-check')),
+    agentField(),
     updateField(() => { if (ui.modal.querySelector('.pa-settings-main')) openSettings(); }),
     h('div', { class: 'pa-field' }, h('label', {}, 'When you open PR Atlas on a PR'),
       (() => { const s = h('select', { onchange: () => { S.settings.autoRun = s.value; saveSettings(); } },
         ...[['always', 'Analyze it right away'], ['large', 'Analyze PRs with ' + AUTO_MIN_FILES + '+ files, ask for smaller ones'], ['ask', 'Ask me first']].map(([v, l]) => h('option', { value: v, selected: autoMode() === v }, l))); return s; })(),
-      h('p', { class: 'pa-sub' }, 'Claude never runs just because you visit a PR, only when the panel is open on it. Each version of a PR is analyzed once and saved, so reopening is free.'),
+      h('p', { class: 'pa-sub' }, 'The AI never runs just because you visit a PR, only when the panel is open on it. Each version of a PR is analyzed once and saved, so reopening is free.'),
       costHistory()),
     h('div', { class: 'pa-field' }, h('label', {}, 'Reading'),
       h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: pinned(), onchange: e => { S.settings.pinHead = e.target.checked; saveSettings(); renderPanel(); } }), 'Keep the idea’s title and summary on top while scrolling'),
       h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: wrapCode(), onchange: e => { S.settings.wrap = e.target.checked; saveSettings(); renderPanel(); } }), 'Wrap long code lines in full screen'),
-      h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: syncOn(), onchange: e => { S.settings.syncViewed = e.target.checked; saveSettings(); if (e.target.checked) syncViewed(); } }), 'Sync ✓ with GitHub’s “Viewed” checkbox (both ways)')),
-    h('div', { class: 'pa-field' }, h('label', {}, 'Model'), sel('model', [['', 'Claude Code default'], ['opus', 'Opus (deepest)'], ['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)']])),
+      h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: syncOn(), onchange: e => { S.settings.syncViewed = e.target.checked; saveSettings(); if (e.target.checked) syncViewed(); } }), 'Sync ✓ with ' + site() + '’s “Viewed” checkbox (both ways)')),
+    gitlabField(),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Model'), agent() === 'claude' ? sel('model', [['', 'Claude Code default'], ['opus', 'Opus (deepest)'], ['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)']]) : modelInput()),
     h('div', { class: 'pa-field' }, h('label', {}, 'Effort'), sel('effort', [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])),
-    h('div', { class: 'pa-field' }, h('label', {}, 'Saved results'), h('button', { class: 'pa-btn ghost', onclick: () => { S.cache = { diffKey: S.model.key, flow: {}, seq: {}, explain: {} }; S.atlas = null; saveCache(); rebuild(); renderAll(); closeModal(); toast('Cleared Claude results for this PR'); } }, 'Clear Claude results for this PR'))));
+    h('div', { class: 'pa-field' }, h('label', {}, 'Saved results'), h('button', { class: 'pa-btn ghost', onclick: () => { S.cache = { diffKey: S.model.key, flow: {}, seq: {}, explain: {} }; S.atlas = null; saveCache(); rebuild(); renderAll(); closeModal(); toast('Cleared AI results for this PR'); } }, 'Clear AI results for this PR'))));
+}
+// Self-hosted GitLab servers: Chrome asks you to allow PR Atlas on each one (github.com and gitlab.com are built in)
+function gitlabField() {
+  const box = h('div', { class: 'pa-field' }, h('label', {}, 'Self-hosted GitLab'));
+  const list = h('div', { class: 'pa-gl-list' });
+  const input = h('input', { class: 'pa-input', placeholder: 'https://gitlab.example.com', spellcheck: false, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') add(); } });
+  const refresh = async () => {
+    const r = await chrome.runtime.sendMessage({ type: 'gitlab-list' }).catch(() => null);
+    list.replaceChildren(...((r && r.list) || []).map(o => h('div', { class: 'pa-gl-row' }, h('span', { class: 'pa-grow' }, o.replace(/^https:\/\//, '')),
+      h('button', { class: 'pa-link-btn', onclick: async () => { await chrome.runtime.sendMessage({ type: 'gitlab-remove', origin: o }).catch(() => null); refresh(); } }, 'Remove'))));
+  };
+  async function add() {
+    let u; try { u = new URL(/^https?:\/\//.test(input.value.trim()) ? input.value.trim() : 'https://' + input.value.trim()); } catch { return toast('That is not a server address'); }
+    if (u.protocol !== 'https:') return toast('Only https servers are supported');
+    if (u.hostname === 'github.com' || u.hostname === 'gitlab.com') return toast(u.hostname + ' works already');
+    // must run inside the click: Chrome shows its own permission prompt
+    const ok = await chrome.permissions.request({ origins: [u.origin + '/*'] }).catch(() => false);
+    if (!ok) return toast('PR Atlas was not allowed on ' + u.host);
+    const r = await chrome.runtime.sendMessage({ type: 'gitlab-add', origin: u.origin }).catch(e => ({ ok: false, error: e.message }));
+    if (!r || !r.ok) return toast('Could not add ' + u.host + ': ' + (r?.error || 'no answer'));
+    input.value = ''; refresh(); toast('Added ' + u.host + '. Open a merge request there and click the PR Atlas icon.');
+  }
+  refresh();
+  box.append(list, h('div', { class: 'pa-gl-add' }, input, h('button', { class: 'pa-btn ghost', onclick: add }, 'Add')),
+    h('p', { class: 'pa-sub' }, 'For GitLab on your company’s server. Chrome asks once to let PR Atlas read pages there. The helper clones with your git credentials.'));
+  return box;
+}
+// Which AI runs analyses. Only installed ones can be picked; results are saved per AI.
+function agentField() {
+  const have = S.claude.agents || {};
+  if (S.claude.status !== 'ok') return '';
+  const s = h('select', { onchange: () => { S.settings.agent = s.value; saveSettings(); openSettings(); renderPanel(); } },
+    ...AGENTS.map(a => h('option', { value: a, selected: agent() === a, disabled: !have[a] }, AGENT_NAMES[a] + (have[a] ? '' : ' (not installed)'))));
+  return h('div', { class: 'pa-field' }, h('label', {}, 'AI'), s,
+    h('p', { class: 'pa-sub' }, agent() === 'codex' ? 'Runs codex exec in a sandbox that can read only the PR checkout and its diff, with no network.'
+      : agent() === 'copilot' ? 'Runs copilot -p with only its view, grep and glob tools, inside the PR checkout. Each run uses Copilot premium requests.'
+        : 'Runs claude -p with only Read, Grep and Glob, inside the PR checkout.'));
+}
+function modelInput() {
+  const a = agent();
+  const i = h('input', { class: 'pa-input', placeholder: aiFull() + ' default', value: (S.settings.models || {})[a] || '', spellcheck: false,
+    onkeydown: e => e.stopPropagation(),
+    onchange: () => { const v = i.value.trim(); if (v && !/^\w[\w.\-\[\]:/]*$/.test(v)) { toast('That is not a model name'); return; } S.settings.models = Object.assign({}, S.settings.models, { [a]: v }); saveSettings(); } });
+  return i;
 }
 function costHistory() {
   const runs = (S.runs || []).filter(r => r.usd != null);
@@ -101,17 +149,17 @@ function costHistory() {
   return h('p', { class: 'pa-sub' }, 'Last 30 days: ' + last30.length + ' analys' + (last30.length === 1 ? 'is' : 'es') + ', ' + fmtUsd(sum) + ' at API prices (median ' + fmtUsd(median(last30.map(r => r.usd))) + '). On a Claude subscription this counts toward your usage limits instead of being billed.');
 }
 export function friendlyError(e) {
-  if (!e || e === 'not-installed') return 'Claude helper is not installed yet';
+  if (!e || e === 'not-installed') return 'The PR Atlas helper is not installed yet';
   return e;
 }
 export function openSetup(err) {
   showModal(h('div', { class: 'pa-settings pa-setup' },
-    h('div', { class: 'pa-setup-head' }, logo(34), h('div', {}, h('h3', {}, 'Connect Claude Code'), h('p', { class: 'pa-sub' }, friendlyError(err)))),
+    h('div', { class: 'pa-setup-head' }, logo(34), h('div', {}, h('h3', {}, 'Connect an AI'), h('p', { class: 'pa-sub' }, friendlyError(err)))),
     h('ol', {},
       claudeStep(),
       h('li', {}, installWhere, installCmd()),
       h('li', {}, 'Come back here and press ', h('b', {}, 'Check again'), '.')),
     h('div', { class: 'pa-setup-foot' },
-      h('button', { class: 'pa-btn primary', onclick: async () => { const r = await checkClaude(true); if (r.status === 'ok') { closeModal(); toast('Claude Code connected ' + (r.version || '')); renderPanel(); } else openSetup(r.error); } }, 'Check again'),
+      h('button', { class: 'pa-btn primary', onclick: async () => { const r = await checkClaude(true); if (r.status === 'ok') { closeModal(); toast(aiFull() + ' connected'); renderPanel(); } else openSetup(r.error); } }, 'Check again'),
       h('button', { class: 'pa-btn ghost', onclick: closeModal }, 'Later'))));
 }

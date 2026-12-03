@@ -22,7 +22,7 @@ export const updateReady = () => !STORE && !!U.latest && newer(U.latest, CURRENT
 export function paintUpdateDot() {
   const b = ui.settingsBtn; if (!b) return;
   b.classList.toggle('pa-has-update', updateReady());
-  b.title = updateReady() ? 'PR Atlas ' + U.latest + ' is available · settings' : 'Claude connection & settings';
+  b.title = updateReady() ? 'PR Atlas ' + U.latest + ' is available · settings' : 'AI connection & settings';
 }
 // at most once a day (once an hour after a failed try), and only with a helper that can do it
 export async function checkForUpdate(force = false) {
@@ -44,7 +44,7 @@ export function updateField(rerender) {
   if (STORE) return '';
   const body = [];
   if (U.busy) body.push(h('div', { class: 'pa-inline-job' }, h('span', { class: 'pa-dot' }), h('span', {}, U.busy)));
-  else if (S.claude.status !== 'ok') body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. Connect Claude Code to get one-click updates.'));
+  else if (S.claude.status !== 'ok') body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. Connect an AI (Settings above) to get one-click updates.'));
   else if (!helperCan()) body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. One-click updates need the newer Claude helper. ' + installWhere), installCmd());
   else if (updateReady()) body.push(
     h('p', { class: 'pa-upd' }, h('b', {}, 'PR Atlas ' + U.latest + ' is available.'), ' You have ' + CURRENT + '.'),

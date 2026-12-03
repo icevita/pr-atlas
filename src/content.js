@@ -1,5 +1,5 @@
 'use strict';
-/* PR Atlas on github.com. Reports which file you are reading, jumps to files and lines for the side panel, syncs GitHub's
+/* PR Atlas on github.com and GitLab. Reports which file you are reading, jumps to files and lines for the side panel, syncs GitHub's
  * "Viewed" boxes, hosts the full-screen view, and steps through the guide on the keyboard shortcuts when the panel is closed. */
 (() => {
   const alive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
@@ -57,7 +57,7 @@
     let timer = 0, last = '', anchors = null;
     const HEX = /^diff-[0-9a-f]{64}$/;
     const keyOf = el => {
-      const p = el.getAttribute('data-tagsearch-path') || el.getAttribute('data-file-path');
+      const p = Page.pathOf(el);
       return p ? 'p:' + p : HEX.test(el.id) ? 'f:' + el.id : '';
     };
     // every element that names a file, in page order (file boxes on the classic page; on the newer page
@@ -67,7 +67,7 @@
       if (anchors) return anchors;
       if (!observer) (observer = new MutationObserver(() => { anchors = null; })).observe(document.documentElement, { childList: true, subtree: true });
       anchors = [];
-      for (const el of document.querySelectorAll('[data-tagsearch-path], [data-file-path], [id^="diff-"]')) {
+      for (const el of document.querySelectorAll('[data-tagsearch-path], [data-file-path], [id^="diff-"], diff-file, .diff-file[data-path]')) {
         const k = keyOf(el);
         if (k && !el.closest('nav, [role="tree"], [role="navigation"], file-tree, .file-navigation')) anchors.push([el, k]);
       }
@@ -85,11 +85,11 @@
       }
       return hit;
     };
-    const onFilesPage = () => !frame && alive() && GitHub.currentPR() && /\/pull\/\d+\/(files|changes)/.test(location.pathname);
+    const onFilesPage = () => { const pr = !frame && alive() && GitHub.currentPR(); return !!pr && GitHub.isFilesPage(pr, location.pathname); };
     const current = () => {
       // the file filling most of the screen wins (a jump centres its lines, so the previous file's tail may sit on top)
       const held = Page.held(); // the file PR Atlas just jumped to, until you scroll yourself
-      if (held) { const k = keyOf(held) || keyOf(held.querySelector('[data-tagsearch-path], [data-file-path]') || held); if (k) return k; }
+      if (held) { const k = keyOf(held) || keyOf(held.querySelector('[data-tagsearch-path], [data-file-path], diff-file, .diff-file[data-path]') || held); if (k) return k; }
       const H = window.innerHeight, votes = new Map();
       [[0.5, 3], [0.3, 2], [0.72, 2], [0.15, 1]].forEach(([f, w]) => { const k = fileAt(Math.max(130, Math.round(H * f))); if (k) votes.set(k, (votes.get(k) || 0) + w); });
       let hit = '', best = 0; for (const [k, w] of votes) if (w > best) { best = w; hit = k; }

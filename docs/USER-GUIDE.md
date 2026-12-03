@@ -1,18 +1,32 @@
 # PR Atlas user guide
 
-Review a GitHub pull request by its **main ideas**, not file by file. Your **local Claude Code** (your Claude subscription) reads the PR and splits it into the few ideas that matter. Each idea gets its files in the order the code runs, what each file does for that idea, what to check, and the exact lines to look at. Clicking a spot scrolls GitHub's own diff there, so you comment and approve in GitHub as usual. Everything mechanical (renames, the same edit repeated, generated files, lockfiles) is grouped into a short **Skim** list. This works for small PRs and for the 300-file ones.
+Review a GitHub pull request or a GitLab merge request by its **main ideas**, not file by file. Your **local AI coding agent** reads the PR: Claude Code, OpenAI Codex or GitHub Copilot CLI, on the subscription you already have. It splits it into the few ideas that matter. Each idea gets its files in the order the code runs, what each file does for that idea, what to check, and the exact lines to look at. Clicking a spot scrolls GitHub's (or GitLab's) own diff there, so you comment and approve there as usual. Everything mechanical (renames, the same edit repeated, generated files, lockfiles) is grouped into a short **Skim** list. This works for small PRs and for the 300-file ones.
 
 ## Install (about 2 minutes)
 
-### 1. Load the extension
-1. Open `chrome://extensions` and switch on **Developer mode** (top right).
-2. Click **Load unpacked** and pick the PR Atlas folder (the one containing `manifest.json`).
-3. Optional: pin PR Atlas to the toolbar.
+### 1. Add PR Atlas to Chrome
+**[Add PR Atlas to Chrome](https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc)** from the Chrome Web Store, then pin it to the toolbar if you like. Store installs update automatically.
+
+#### For developers / newest build: load it unpacked
+Each version goes through Google's review before it reaches the store, so GitHub can be a little ahead. To run the newest build, or to work on PR Atlas itself:
+1. Get the folder: the install command in step 2 puts it in `~/PR-Atlas`, or clone this repository.
+2. Open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and pick that folder (the one containing `manifest.json`).
+
+Unpacked installs update with the **Update** button: when GitHub has a newer version, the settings gear gets a small dot and Settings offers **Update to X.Y.Z**. Use one install, not both: if you move to the store version, remove the unpacked one in `chrome://extensions`.
 
 An unpacked folder always has the extension ID `adabhbfbnhdnkkmcniocbgdapnmbigkh`. It is fixed by the key in `manifest.json`, so moving the folder doesn't break the Claude connection. The Chrome Web Store version has its own ID, `dkhjlcnkihdmphcanbipoomphadcpilc`, and the helper installer registers both.
 
-### 2. Connect Claude (optional, needed for the ✦ features)
-Requirements: [Claude Code](https://claude.com/claude-code) installed and signed in (the `claude` command; the desktop app alone doesn't add it). The GitHub CLI `gh` is optional but recommended for private repos.
+### 2. Connect an AI (optional, needed for the ✦ features)
+Requirements: at least one of these installed and signed in. Desktop apps alone don't add the command.
+
+| AI | Command | Install | Sign in |
+|---|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` | run `claude` |
+| [OpenAI Codex](https://developers.openai.com/codex/cli) | `codex` | `brew install codex` or `npm i -g @openai/codex` | run `codex` (ChatGPT account or API key) |
+| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | `copilot` | `brew install copilot-cli` or `npm i -g @github/copilot` | run `copilot`, then `/login` (needs a Copilot plan) |
+
+With more than one installed, pick in Settings → **AI**. Results are saved per AI. The GitHub CLI `gh` is optional but recommended for private repos.
 
 Open the plain Terminal app (⌘ Space → Terminal), not a Claude Code prompt, and paste:
 ```bash
@@ -25,15 +39,20 @@ Loaded a downloaded folder that includes `host/`? You can run its installer dire
 zsh "/path/to/pr-atlas/host/Install-Claude-Helper.command"
 ```
 
-The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it when the panel asks for a newer helper.
+The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `codex`, `copilot`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it when the panel asks for a newer helper.
 
 To remove it, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command`.
+
+### 3. GitLab (optional)
+**gitlab.com** works out of the box: open a merge request's **Changes** tab and click the PR Atlas icon. For **self-hosted GitLab**, open Settings → **Self-hosted GitLab**, enter your server (for example `https://gitlab.example.com`) and press **Add**; Chrome asks once to let PR Atlas read pages there. The helper clones with your normal git credentials (Keychain or a credential helper), fetching `refs/merge-requests/N/head`; if that fails it works from the diff only.
+
+What differs from GitHub: **Share with team** and the API side of the Viewed sync use the GitHub CLI, so they are GitHub only (ticks still sync with GitLab's Viewed boxes on the page while you are signed in). Full screen works on gitlab.com but not on self-hosted servers, where the side panel does everything. PR Atlas is built for GitLab's current diffs view (what gitlab.com shows); the classic view on older servers should work but is less tested. Jumps put only the file in the address bar, never a line.
 
 ## Use
 
 Open any PR on github.com and click the PR Atlas toolbar icon (or press **⌥⇧A**). A **thin side panel** opens on the right for that tab only (other tabs stay clean). Click the icon again to close it.
 
-**Updates are one click.** When a newer PR Atlas is on GitHub, the settings gear gets a small dot, and Settings offers **Update to X.Y.Z**. The Claude helper downloads it into your PR Atlas folder, keeps a backup of the old version in `~/Library/Application Support/PR-Atlas/backups/`, and restarts PR Atlas; open GitHub tabs get the new version without a reload. The helper checks GitHub at most once a day. It only updates the folder Chrome actually loads, and it leaves a git checkout with local changes alone. The Chrome Web Store version updates itself instead.
+**Updates.** The Chrome Web Store version updates itself. An unpacked folder updates in one click: when a newer PR Atlas is on GitHub, the settings gear gets a small dot, and Settings offers **Update to X.Y.Z**. The Claude helper downloads it into your PR Atlas folder, keeps a backup of the old version in `~/Library/Application Support/PR-Atlas/backups/`, and restarts PR Atlas; open GitHub tabs get the new version without a reload. The helper checks GitHub at most once a day. It only updates the folder Chrome actually loads, and it leaves a git checkout with local changes alone.
 
 Updated the folder some other way? Reload PR Atlas in `chrome://extensions`. (If a GitHub tab still misbehaves, full screen tells you to reload it.)
 
@@ -66,8 +85,8 @@ The panel follows the way people review:
 | `1`–`9` | Show code spot 1–9 of the current file in GitHub |
 | `Enter` | Show the current file in GitHub |
 | `Esc` | Back to all ideas (full screen: back to the side panel) |
-| `E` | ✦ Ask Claude about the current file |
-| `C` | ✦ Run Claude again |
+| `E` | ✦ Ask the AI about the current file |
+| `C` | ✦ Run the AI again |
 | `/` | Find a file |
 | `M` | Map of the current idea |
 | `?` | All shortcuts |
@@ -78,9 +97,9 @@ The panel follows the way people review:
 
 **Quick outline (no AI, under a second).** The extension downloads `<PR>.diff` with your GitHub session, parses imports and calls across the changed files (JS/TS, Python, Go, Java/Kotlin, C#, Ruby, Rust, PHP, Dart, C/C++), and detects mechanical changes: the same edit in many files, the same rename, pure moves, generated files and lockfiles. This is only a stand-in until Claude answers, and it becomes Claude's cheat sheet.
 
-**Main ideas (✦ Claude).** The helper makes a blobless clone of the repo in `~/Library/Caches/PR-Atlas` (first time only), checks out the PR head in a separate worktree, and runs `claude -p` there with **read-only tools only** (Read, Grep, Glob: no shell, no edits, no web, no MCP). Claude gets a one-line digest of every changed file plus the mechanical groups, and one small diff file per changed file. That lets it open only the diffs and code that matter, even in huge PRs. It returns a fixed JSON structure: summary, 1 to 7 ideas (each with its files in flow order, what to check, code spots), skim groups and risks. The helper checks that every changed file appears exactly once and puts anything missing into Skim. The run happens in a background process, so it survives closing the panel. Results are cached per PR revision, in the browser and on disk.
+**Main ideas (✦ AI).** The helper makes a blobless clone of the repo in `~/Library/Caches/PR-Atlas` (first time only), checks out the PR head in a separate worktree, and runs your AI there with **read-only access only**: `claude -p` with Read, Grep and Glob; `codex exec` in a sandbox that can read only the checkout and the diffs, with no network; or `copilot -p` with only its view, grep and glob tools. No edits, no web, no MCP. The AI gets a one-line digest of every changed file plus the mechanical groups, and one small diff file per changed file. That lets it open only the diffs and code that matter, even in huge PRs. It returns a fixed JSON structure: summary, 1 to 7 ideas (each with its files in flow order, what to check, code spots), skim groups and risks. The helper checks that every changed file appears exactly once and puts anything missing into Skim. The run happens in a background process, so it survives closing the panel. Results are cached per PR revision, in the browser and on disk.
 
-Your repositories are never modified: everything happens in the cache folder. `ANTHROPIC_API_KEY` is removed from the helper's environment so your Claude subscription is used, not API billing. Set `"use_subscription": false` in the config to change that.
+Your repositories are never modified: everything happens in the cache folder. `ANTHROPIC_API_KEY` (for Claude) and `OPENAI_API_KEY` (for Codex) are removed from the AI's environment so your subscription is used, not API billing. Set `"use_subscription": false` in the config to change that.
 
 ### Config (`~/Library/Application Support/PR-Atlas/config.json`)
 ```json
@@ -88,18 +107,23 @@ Your repositories are never modified: everything happens in the cache folder. `A
   "use_subscription": true,
   "repos": { "my-org/my-repo": "/Users/me/code/my-repo" },
   "claude_path": "/custom/path/to/claude",
+  "codex_path": "/custom/path/to/codex",
+  "copilot_path": "/custom/path/to/copilot",
   "tighten": true,
-  "tighten_model": "haiku"
+  "tighten_model": "haiku",
+  "codex_user_config": false
 }
 ```
-`tighten` / `tighten_model` control the quick pass that shortens notes over their word limit. `repos` lets the helper reuse an existing local clone instead of cloning again. It only adds a worktree and fetches the PR ref, and never touches your working copy.
+`tighten` / `tighten_model` control the quick pass that shortens notes over their word limit (Claude; Codex and Copilot use `tighten_model_codex` / `tighten_model_copilot`, default: their default model). `codex_user_config: true` lets Codex load your `~/.codex/config.toml` (for example a company model provider); by default it is ignored so that no MCP servers or sandbox overrides from it apply. `repos` lets the helper reuse an existing local clone instead of cloning again. It only adds a worktree and fetches the PR ref, and never touches your working copy.
 
 ## Safety
-Claude reads code that someone else wrote, so the helper treats the PR as untrusted:
+The AI reads code that someone else wrote, so the helper treats the PR as untrusted:
 - Claude runs in restricted mode (or, on older Claude Code, with only your own user settings): a `.claude/settings.json`, hooks or `env` committed in the PR are never loaded, and hooks are off. If your Claude Code is too old for either, Claude works from the diff only and the panel says so.
 - Claude may read only the run folder and the PR's checkout. Reads of `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support are refused. It has no shell, no edits and no web access.
+- Codex runs `codex exec` with a permission profile that denies every file read except the system basics, the Codex install, the run folder and the PR's checkout (and explicitly `~/.codex`, where its login lives). Its sandbox blocks writes and the network, web search is off, and `AGENTS.md` files in the PR are ignored. Your `~/.codex/config.toml` is not loaded unless you opt in.
+- Copilot runs `copilot -p` with only the view, grep and glob tools, shell/write/URL/memory denied, file access limited to the checkout and the run folder (not even the temp folder), the built-in GitHub MCP server off (so it can't act on GitHub), and the PR's `AGENTS.md` / Copilot instructions ignored. The checkout is never marked as a trusted folder, so its hooks and MCP servers don't load.
 - Checkouts are made without symlinks (a committed link can't point at your files), without Git LFS or other filters, and without repository hooks. Checkouts made by older helpers are rebuilt automatically.
-- Claude's answer is rebuilt from known fields only, so nothing extra can ride along into a shared comment.
+- The AI's answer is rebuilt from known fields only, so nothing extra can ride along into a shared comment.
 - **Shared guides** are read only from the repository's team (owner, members, collaborators). A guide shared by the PR's own author is never used silently: you choose "Use their guide" or "Analyze it myself". File names in the comment are escaped so they can't add lines such as bot commands.
 - The cache (code, diffs, results) is private to your user account.
 
@@ -112,8 +136,9 @@ Claude reads code that someone else wrote, so the helper treats the PR as untrus
 - **"Chrome loads PR Atlas from another folder"** (when updating): the helper runs from a different PR Atlas folder than the one Chrome loads, so an update there would not reach you. Run the install command, then Load unpacked `~/PR-Atlas`; the panel shows both steps.
 - **"Reload the GitHub tab once, then try full screen again"**: the tab was open before the extension was (re)loaded and Chrome blocked the fix-up. Press ⌘R on the GitHub tab.
 - **"Could not load this PR / GitHub answered 503"**: GitHub's `.diff` page timed out or was overloaded (it happens on busy moments and on big PRs). PR Atlas retries both of GitHub's diff addresses, then loads the diff through the GitHub CLI (`gh`, via the helper), which uses GitHub's API instead of the web page. GitHub's API leaves out the diff of very large files; those files say so, and they never count as "changed by new commits". If that fails too, it tries again by itself every 20 seconds while the panel is visible, or press **Try again now**. For the fallback, `gh auth login` must have been run once.
-- **"Claude Code CLI not found"**: install Claude Code, run `claude` once, then re-run the installer so it picks up the new PATH.
-- **Authentication errors**: run `claude` in Terminal and sign in with your Claude account.
+- **"No AI found" / "… CLI not found"**: install Claude Code, Codex or Copilot CLI, run it once, then re-run the installer so it picks up the new PATH.
+- **Authentication errors**: run `claude`, `codex` or `copilot` in Terminal and sign in.
+- **Copilot "premium requests"**: each Copilot run uses premium requests from your plan; the overview's hover text shows how many.
 - **Private repo clone fails**: run `gh auth login`, or make sure `git clone https://github.com/<org>/<repo>` works in Terminal. If the clone fails, Claude still runs, but only from the diff.
 - **Logs**: `~/Library/Caches/PR-Atlas/host.log`. Self-test: `~/Library/Application\ Support/PR-Atlas/pr-atlas-host --self-test`.
 
@@ -122,7 +147,7 @@ Claude reads code that someone else wrote, so the helper treats the PR as untrus
 manifest.json          MV3 manifest (fixed extension key)
 src/content.js         on PR pages: full screen, keyboard commands, page side of steps
 src/page.js            finds files/lines in GitHub's diff, jumps, Viewed checkboxes
-src/github.js          PR detection, diff download, file anchors
+src/github.js          GitHub/GitLab PR detection, diff download, file anchors
 src/background.js      shortcuts, diff fetching, bridge to the native helper
 src/analyzer.js        diff parsing, import/call analysis, chapters, reading order
 src/analyzer-worker.js runs the analyzer off the UI thread
@@ -130,7 +155,7 @@ src/guide.js           turns the analysis or Claude's guide into ideas and steps
 src/layout.js, graph.js  the map (layered layout, SVG pan/zoom, edge labels)
 src/highlight.js       small syntax highlighter
 src/panel.html, panel/ side panel and full-screen UI (ES modules + panel.css)
-host/pr_atlas_host.py  native-messaging helper that runs Claude Code
+host/pr_atlas_host.py  native-messaging helper that runs Claude Code, Codex or Copilot CLI
 host/*.command         macOS install / uninstall
 tests/                 analyzer, guide, storage, highlighter and helper tests (sh tests/run.sh)
 ```

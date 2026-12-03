@@ -1,30 +1,32 @@
 'use strict';
-/* The GitHub pull request page itself: title, jumping to files and lines in the diff, GitHub's own "Viewed" boxes. */
+/* The pull request page itself (GitHub, or a GitLab merge request): title, jumping to files and lines in the diff,
+ * the site's own "Viewed" boxes. */
 var Page = (() => {
   function meta() {
-    const title = document.querySelector('.js-issue-title, [data-testid="issue-title"], bdi.markdown-title, h1 .markdown-title')?.textContent?.trim()
-      || document.title.replace(/\s*·\s*Pull Request.*$/, '').replace(/\s+by\s+\S+\s*$/, '').trim();
-    const body = document.querySelector('.comment-body, [data-testid="markdown-body"]')?.innerText?.slice(0, 4000) || '';
+    const title = document.querySelector('.js-issue-title, [data-testid="issue-title"], bdi.markdown-title, h1 .markdown-title, h1[data-testid="title-content"], .merge-request h1.title')?.textContent?.trim()
+      || document.title.replace(/\s*·\s*Pull Request.*$/, '').replace(/\s+by\s+\S+\s*$/, '').replace(/\s*\([!#]\d+\)\s*·.*$/, '').trim();
+    const body = document.querySelector('.comment-body, [data-testid="markdown-body"], [data-testid="description-content"], .detail-page-description .md')?.innerText?.slice(0, 4000) || '';
     return { title, body };
   }
 
   // the file of the last jump, held as "on screen" until the user scrolls by hand: a short file sits above a
   // longer one, which would otherwise win the vote and pull the panel to the next file
   let target = null;
-  const onReviewPage = pr => { const p = location.pathname; return p === new URL(pr.root).pathname + '/files' || p === new URL(pr.root).pathname + '/changes'; };
+  const onReviewPage = pr => GitHub.isFilesPage(pr, location.pathname);
   let ticket = 0;
 
   /** Scroll GitHub's diff to a file, or to a line range ('R12' new side / 'L12' old side, end = last line).
    *  Speed matters here: jumps are instant (no smooth scrolling), the page is polled every 40 ms,
    *  and GitHub's own anchor is used right away when the file isn't rendered yet. */
   async function jump(pr, path, line, end) {
-    const id = await GitHub.fragment(path);
-    const range = line && end && +end > +line.slice(1) ? '-' + line[0] + end : '';
-    if (!onReviewPage(pr)) { location.assign(pr.root + '/files#' + id + (line || '') + range); return 'navigating'; }
+    const id = await GitHub.fragment(path, pr), gl = pr.kind === 'gitlab';
+    // GitLab's line anchors are not built from the line number alone: there we only ever put the file in the address
+    const range = !gl && line && end && +end > +line.slice(1) ? '-' + line[0] + end : '', lineHash = gl ? '' : (line || '');
+    if (!onReviewPage(pr)) { location.assign(GitHub.filesUrl(pr) + '#' + id + lineHash + range); return 'navigating'; }
     const my = ++ticket, t0 = performance.now();
     const side = line && line[0] === 'L' ? 'left' : 'right';
     const pause = ms => new Promise(r => setTimeout(r, ms));
-    const go = (el, block) => { target = { id, path, at: performance.now() }; el.scrollIntoView({ block, behavior: 'instant' }); settle(el, block, my); };
+    const go = (el, block) => { target = { id, path, at: performance.now() }; into(el, block); settle(el, block, my); };
     let clicked = false, expanded = false, hashed = false, nearFile = false;
     clearHighlight();
     for (;;) {
@@ -35,7 +37,7 @@ var Page = (() => {
       if (file && !line) {
         go(file, 'start');
         if (location.hash !== '#' + id) history.replaceState(history.state, '', '#' + id);
-        flash(file.querySelector('.file-header, [class*="DiffFileHeader"], [class*="file-header"]') || file);
+        flash(file.querySelector('.file-header, [class*="DiffFileHeader"], [class*="file-header"], .rd-diff-file-header, .file-title') || file);
         return 'file';
       }
       if (file && line) {
@@ -45,24 +47,24 @@ var Page = (() => {
           const rows = rangeRows(file, id, side, n, last, cell);
           const top = rows[0] || cell.closest('tr, [role="row"]') || cell;
           go(top, rows.length > 8 ? 'start' : 'center');
-          if (location.hash !== '#' + id + line + range) history.replaceState(history.state, '', '#' + id + line + range);
+          if (location.hash !== '#' + id + lineHash + range) history.replaceState(history.state, '', '#' + id + lineHash + range);
           highlight(rows.length ? rows : [top]);
           return 'line';
         }
         // the line isn't rendered yet (long or virtualized diff): show the file now, keep looking for the line
         if (!nearFile) { nearFile = true; go(file, 'start'); }
         if (!expanded) {
-          const b = [...file.querySelectorAll('button')].find(b => /^(load diff|expand file|show diff|load file diff|show file)$/i.test(labelOf(b))) // newer view: "Expand file" (aria-labelledby)
+          const b = [...file.querySelectorAll('button')].find(b => b.getClientRects().length && /^(load diff|expand file|show diff|load file diff|show file|show file contents|show changes)$/i.test(labelOf(b))) // newer view: "Expand file" (aria-labelledby); GitLab: "Show file contents"
             || file.querySelector('button.js-details-target[aria-expanded="false"], button[aria-expanded="false"][aria-label*="diff contents" i], button[aria-expanded="false"][aria-label^="expand" i]'); // e.g. collapsed after "Viewed"
           if (b) { expanded = true; b.click(); }
         }
         // let GitHub resolve its own anchor (it highlights the range natively), then look again
-        if (ms > 900 && !hashed) { hashed = true; location.hash = id + line + range; }
+        if (ms > 900 && !hashed && !gl) { hashed = true; location.hash = id + line + range; }
         if (ms > 3000) return 'file';
       }
       if (!file && !clicked) {
         const a = document.querySelector('a[href*="#' + id + '"]') || document.getElementById(path)?.querySelector('a[href]');
-        if (a) { a.click(); clicked = true; } else if (ms > 80) { location.hash = id + (line || '') + range; clicked = true; hashed = true; }
+        if (a) { a.click(); clicked = true; } else if (ms > 80) { location.hash = id + lineHash + range; clicked = true; hashed = true; }
       }
       await pause(ms < 1500 ? 40 : 120);
     }
@@ -73,11 +75,30 @@ var Page = (() => {
   let userMoved = 0;
   ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(t => addEventListener(t, e => { if (e.isTrusted) userMoved = performance.now(); }, { passive: true, capture: true }));
   let aim = 0;
+  // scroll el into view; at 'start', keep it clear of sticky bars (GitLab's file header and top bar would cover the first rows)
+  function into(el, block) {
+    el.scrollIntoView({ block, behavior: 'instant' });
+    if (block !== 'start') return;
+    let box = el.parentElement; // GitLab scrolls an inner panel, not the window
+    while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    const scroller = box && box !== document.body ? box : window;
+    for (let i = 0; i < 4; i++) { // sticky bars can stack and re-stick after each nudge
+      const r = el.getBoundingClientRect();
+      let hit = document.elementFromPoint(r.left + Math.min(40, r.width / 2), Math.max(0, r.top) + 1), cover = 0;
+      for (; hit && hit !== document.body && !el.contains(hit) && !hit.contains(el); hit = hit.parentElement) {
+        const pos = getComputedStyle(hit).position;
+        if (pos === 'sticky' || pos === 'fixed') { cover = hit.getBoundingClientRect().bottom - r.top; break; }
+      }
+      if (!(cover > 0 && cover < innerHeight / 2)) return;
+      scroller.scrollBy({ top: -(cover + 8), behavior: 'instant' });
+    }
+  }
+
   function settle(el, block, my) {
     const t0 = performance.now(), want = el.getBoundingClientRect().top, tok = ++aim;
     [90, 220, 450, 800].forEach(ms => setTimeout(() => {
       if (tok !== aim || my !== ticket || userMoved > t0 || !el.isConnected) return;
-      if (Math.abs(el.getBoundingClientRect().top - want) > 24) el.scrollIntoView({ block, behavior: 'instant' });
+      if (Math.abs(el.getBoundingClientRect().top - want) > 24) into(el, block);
     }, ms));
   }
 
@@ -89,10 +110,20 @@ var Page = (() => {
   }
 
   const BY_PATH = ['data-tagsearch-path', 'data-file-path'];
+  const BOX = '.file, [id^="diff-"], .diff-file, diff-file';
+  // GitLab's newer diffs view: <diff-file data-file-data='{"new_path":…,"old_path":…}'>
+  const glPaths = el => { try { const d = JSON.parse(el.getAttribute('data-file-data') || '{}'); return [d.new_path, d.old_path].filter(Boolean); } catch { return []; } };
+  const glFile = path => [...document.querySelectorAll('diff-file[data-file-data]')].find(el => glPaths(el).includes(path)) || null;
   function findFile(id, path) {
     const p = CSS.escape(path);
     return document.getElementById(id) || BY_PATH.reduce((f, a) => f || document.querySelector('[' + a + '="' + p + '"]'), null) ||
-      document.querySelector('[data-path="' + p + '"]')?.closest('.file, [id^="diff-"]');
+      document.querySelector('[data-path="' + p + '"]')?.closest(BOX) || glFile(path);
+  }
+  /** The changed file a box on the page shows (GitHub or GitLab), or null. */
+  function pathOf(el) {
+    if (!el || !el.getAttribute) return null;
+    return el.getAttribute('data-tagsearch-path') || el.getAttribute('data-file-path') || (el.tagName === 'DIFF-FILE' ? glPaths(el)[0] : null) ||
+      (el.classList?.contains('diff-file') ? el.getAttribute('data-path') || el.querySelector('[data-path]')?.getAttribute('data-path') : null) || null;
   }
   // the same lookup for many files at once: each attribute is indexed in one pass, and only if an id misses
   function fileFinder() {
@@ -102,14 +133,22 @@ var Page = (() => {
       if (!m) { m = maps[attr] = new Map(); for (const el of document.querySelectorAll('[' + attr + ']')) { const p = el.getAttribute(attr); if (!m.has(p)) m.set(p, el); } }
       const el = m.get(path); return el ? box(el) : null;
     };
+    let gl = null;
+    const glLookup = path => {
+      if (!gl) { gl = new Map(); for (const el of document.querySelectorAll('diff-file[data-file-data]')) for (const p of glPaths(el)) if (!gl.has(p)) gl.set(p, el); }
+      return gl.get(path) || null;
+    };
     return async path => document.getElementById(await GitHub.fragment(path)) || lookup(BY_PATH[0], path) || lookup(BY_PATH[1], path) ||
-      lookup('data-path', path, el => el.closest('.file, [id^="diff-"]'));
+      lookup('data-path', path, el => el.closest(BOX)) || glLookup(path);
   }
   // one line-number cell on the requested side, in classic, unified, split and the newer React diff views
   function findCell(file, id, side, n) {
     const S = side === 'left' ? 'L' : 'R';
     const direct = document.getElementById(id + S + n) || file.querySelector('[data-line-anchor="' + id + S + n + '"]') ||
-      file.querySelector('[data-diff-side="' + side + '"][data-line-number="' + n + '"]') || file.querySelector('[data-side="' + side + '"][data-line-number="' + n + '"]');
+      file.querySelector('[data-diff-side="' + side + '"][data-line-number="' + n + '"]') || file.querySelector('[data-side="' + side + '"][data-line-number="' + n + '"]') ||
+      // GitLab: the newer view (td[data-position] > a[data-line-number]) and the classic one (.old_line / .new_line)
+      file.querySelector('[data-position="' + (side === 'left' ? 'old' : 'new') + '"] [data-line-number="' + n + '"]') ||
+      file.querySelector('.' + (side === 'left' ? 'old_line' : 'new_line') + ' [data-linenumber="' + n + '"], .' + (side === 'left' ? 'old_line' : 'new_line') + '[data-linenumber="' + n + '"]');
     if (direct) return direct;
     const cands = [...file.querySelectorAll('[data-line-number="' + n + '"]')];
     for (const c of cands) if ((c.id || '').endsWith(S + n)) return c;
@@ -149,23 +188,25 @@ var Page = (() => {
     node.animate?.([{ boxShadow: 'inset 0 0 0 2px #8957e5', backgroundColor: 'rgba(137,87,229,.14)' }, { boxShadow: 'inset 0 0 0 2px transparent', backgroundColor: 'transparent' }], { duration: 1800, easing: 'ease-out' });
   }
 
-  // ---------------- GitHub's own "Viewed" checkbox ----------------
+  // ---------------- the site's own "Viewed" checkbox (GitHub; GitLab keeps it in the browser) ----------------
   const VIEWED_TEXT = /^(?:not\s+)?viewed$|^mark(?: file)? as (?:not )?viewed$|^unmark(?: file)? as viewed$/i;
   const labelOf = el => ((el.getAttribute('aria-label') || '').trim() || (el.textContent || '').trim() ||
     (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)?.textContent || '').join(' ').trim()).replace(/\s+/g, ' ');
-  const isViewedControl = el => !!el && (el.matches('input.js-reviewed-checkbox, input[name="viewed"][type="checkbox"]') || (el.matches('button, [role="checkbox"], [role="switch"], input[type="checkbox"]') && VIEWED_TEXT.test(labelOf(el))));
+  const VIEWED_INPUT = 'input.js-reviewed-checkbox, input[name="viewed"][type="checkbox"], input[data-viewed-checkbox], [data-testid="fileReviewCheckbox"] input[type="checkbox"]';
+  const isViewedControl = el => !!el && (el.matches(VIEWED_INPUT) || (el.matches('button, [role="checkbox"], [role="switch"], input[type="checkbox"]') && VIEWED_TEXT.test(labelOf(el))));
   function fileBox(el) {
-    return el.closest('.file, copilot-diff-entry, [data-details-container-group="file"], [data-tagsearch-path], [data-file-path]') || el.closest('[id^="diff-"]');
+    return el.closest('.file, copilot-diff-entry, [data-details-container-group="file"], [data-tagsearch-path], [data-file-path], diff-file, .diff-file') || el.closest('[id^="diff-"]');
   }
   function viewedControl(file) {
     if (!file) return null;
-    const c = file.querySelector('input.js-reviewed-checkbox, input[name="viewed"][type="checkbox"]');
+    const c = file.querySelector(VIEWED_INPUT);
     if (c) return c;
     for (const el of file.querySelectorAll('button, [role="checkbox"], [role="switch"], input[type="checkbox"]')) if (isViewedControl(el)) return el;
     return null;
   }
   // true / false, or null when the control doesn't say clearly (then the panel asks GitHub's API instead)
   function viewedOn(c) {
+    if (c.disabled) return null; // e.g. GitLab when you are not signed in
     if (c.tagName === 'INPUT') return c.checked;
     const a = c.getAttribute('aria-checked') ?? c.getAttribute('aria-pressed');
     if (a === 'true' || a === 'false') return a === 'true';
@@ -194,7 +235,7 @@ var Page = (() => {
   function watchViewed(cb) {
     const report = c => {
       const box = fileBox(c); if (!box) return;
-      const path = box.getAttribute('data-tagsearch-path') || box.getAttribute('data-file-path') || box.querySelector('[data-path]')?.getAttribute('data-path') || null;
+      const path = pathOf(box) || box.querySelector('[data-path]')?.getAttribute('data-path') || null;
       const frag = (box.id && /^diff-[0-9a-f]{64}$/.test(box.id)) ? box.id : (box.querySelector('[id^="diff-"]')?.id || null);
       cb({ path, frag, viewed: viewedOn(c) });
     };
@@ -226,5 +267,5 @@ var Page = (() => {
 
   const moved = () => userMoved > 0; // the user has scrolled or clicked the page themselves
 
-  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm };
+  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm, pathOf };
 })();

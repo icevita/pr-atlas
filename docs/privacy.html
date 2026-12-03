@@ -27,20 +27,20 @@ code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 <main>
 <a class="back" href="./">← PR Atlas</a>
 <h1>Privacy policy</h1>
-<p class="mute">Applies to the PR Atlas browser extension and its optional macOS helper. Last updated December 3, 2026.</p>
+<p class="mute">Applies to the PR Atlas browser extension and its optional macOS helper. Last updated December 3, 2026 (GitLab, Codex and Copilot support).</p>
 
-<p><b>In short: PR Atlas has no server, no account, no analytics and no tracking.</b> It runs in your browser and on your Mac. The only outside services involved are GitHub, where your pull request already lives, and Anthropic, through your own Claude Code under your own Claude account. The author of PR Atlas never receives any of your data.</p>
+<p><b>In short: PR Atlas has no server, no account, no analytics and no tracking.</b> It runs in your browser and on your Mac. The only outside services involved are your code host (GitHub or GitLab), where your pull request already lives, and the AI provider you choose (Anthropic for Claude Code, OpenAI for Codex, or GitHub for Copilot CLI), through its command-line tool under your own account. The author of PR Atlas never receives any of your data.</p>
 
 <h2>What the extension reads</h2>
-<p>When you open PR Atlas on a GitHub pull request, it reads that pull request's diff and file list from github.com and patch-diff.githubusercontent.com, using your existing browser session. It does not read other websites, your browsing history, passwords, cookies or tokens.</p>
+<p>When you open PR Atlas on a GitHub pull request or a GitLab merge request, it reads that request's diff and file list from github.com and patch-diff.githubusercontent.com, or from gitlab.com or a self-hosted GitLab server you added in Settings, using your existing browser session. It does not read other websites, your browsing history, passwords, cookies or tokens.</p>
 
 <h2>Where data goes</h2>
 <div class="scroll"><table>
 <tr><th>What</th><th>Sent to</th><th>When</th></tr>
-<tr><td>Requests for the pull request's diff</td><td>GitHub</td><td>When you open the panel on a pull request</td></tr>
+<tr><td>Requests for the pull request's diff</td><td>GitHub or GitLab</td><td>When you open the panel on a pull request</td></tr>
 <tr><td>The pull request address and diff</td><td>The PR Atlas helper on your own Mac (native messaging)</td><td>Only if you installed the helper and an analysis runs</td></tr>
-<tr><td>The diff and the code Claude chooses to read from a local cache copy of the repository, plus PR Atlas's instructions</td><td>Anthropic, via the Claude Code CLI on your Mac, under your Claude account and its terms</td><td>Only while an analysis runs, which you can set to always ask first</td></tr>
-<tr><td><code>git</code> / <code>gh</code> requests to clone the repository, load a diff or sync "Viewed" ticks</td><td>GitHub, with your own git or GitHub CLI credentials</td><td>During an analysis, or when a tick can't be synced on the page</td></tr>
+<tr><td>The diff and the code the AI chooses to read from a local cache copy of the repository, plus PR Atlas's instructions</td><td>The AI provider you picked: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), via its CLI on your Mac, under your account and its terms</td><td>Only while an analysis runs, which you can set to always ask first</td></tr>
+<tr><td><code>git</code> / <code>gh</code> requests to clone the repository, load a diff or sync "Viewed" ticks</td><td>GitHub or GitLab, with your own git or GitHub CLI credentials</td><td>During an analysis, or when a tick can't be synced on the page</td></tr>
 <tr><td>A comment containing the review guide</td><td>GitHub, visible to everyone who can see the pull request</td><td>Only when you click "Share with team" and confirm</td></tr>
 </table></div>
 <p>Nothing is sent to the author of PR Atlas or to any other third party. Nothing is sold, and nothing is used for advertising or profiling.</p>
@@ -55,12 +55,12 @@ code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 <p>All of it stays on your device and is private to your user account. To delete it, remove the extension, run the helper's uninstaller, and delete the two folders above.</p>
 
 <h2>Code safety</h2>
-<p>Pull request code is treated as untrusted. Claude runs with read-only tools (no shell, no edits, no web access), can read only the analysis folder and the pull request checkout, and is refused locations such as <code>~/.ssh</code>, <code>~/.aws</code> and Keychains. Settings and hooks committed in the pull request are never loaded, and your own working copies are never modified.</p>
+<p>Pull request code is treated as untrusted. The AI runs read-only (no shell, no edits, no web access; Codex inside a sandbox with no network), can read only the analysis folder and the pull request checkout, and is refused locations such as <code>~/.ssh</code>, <code>~/.aws</code> and Keychains. Settings and hooks committed in the pull request are never loaded, and your own working copies are never modified.</p>
 
 <h2>Your choices</h2>
 <ul>
-<li>Use the extension without the helper: it then shows only a quick outline built in your browser, and nothing goes to Anthropic.</li>
-<li>Set "When you open PR Atlas on a PR" to always ask before Claude runs.</li>
+<li>Use the extension without the helper: it then shows only a quick outline built in your browser, and nothing goes to any AI provider.</li>
+<li>Set "When you open PR Atlas on a PR" to always ask before the AI runs.</li>
 <li>Turn off "Viewed" syncing in Settings → Reading.</li>
 </ul>
 

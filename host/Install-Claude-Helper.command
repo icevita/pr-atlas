@@ -1,6 +1,6 @@
 #!/bin/zsh
-# PR Atlas: connect the Chrome extension to Claude Code on this Mac.
-# Safe to re-run (e.g. after updating the extension or installing Claude Code).
+# PR Atlas: connect the Chrome extension to an AI on this Mac (Claude Code, Codex or GitHub Copilot CLI).
+# Safe to re-run (e.g. after updating the extension or installing a new AI CLI).
 set -eu
 HERE="${0:A:h}"
 # Chrome only lets the listed extension IDs talk to the helper.
@@ -10,16 +10,18 @@ EXT_IDS=($DEV_ID ${STORE_ID:+$STORE_ID})
 HOST_NAME="com.pratlas.claude"
 APP="$HOME/Library/Application Support/PR-Atlas"
 
-echo "PR Atlas · Claude helper installer"
+echo "PR Atlas · helper installer"
 echo
 
-# 1. PATH from your login shell, so Chrome can find claude, git and gh
+# 1. PATH from your login shell, so Chrome can find claude, codex, copilot, git and gh
 LOGIN_PATH="$(/bin/zsh -ilc 'echo "__PA_PATH__$PATH"' 2>/dev/null | grep '__PA_PATH__' | tail -1 | sed 's/^.*__PA_PATH__//')" || true
 FULL_PATH="${LOGIN_PATH:+$LOGIN_PATH:}$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 PY="$(PATH="$FULL_PATH" command -v python3 || true)"
 [[ -z "$PY" ]] && PY=/usr/bin/python3
 CLAUDE="$(PATH="$FULL_PATH" command -v claude || true)"
+CODEX="$(PATH="$FULL_PATH" command -v codex || true)"
+COPILOT="$(PATH="$FULL_PATH" command -v copilot || true)"
 GH="$(PATH="$FULL_PATH" command -v gh || true)"
 
 # 2. Install the helper into Application Support (stable path even if you move the extension)
@@ -54,7 +56,15 @@ done
 echo
 echo "Extension ID: ${EXT_IDS[*]}"
 echo "Python:       $PY"
-if [[ -n "$CLAUDE" ]]; then echo "Claude Code:  $CLAUDE ($("$CLAUDE" --version 2>/dev/null | head -1))"; else echo "Claude Code:  NOT FOUND — install it: curl -fsSL https://claude.ai/install.sh | bash   then run: claude  (and sign in)"; fi
+if [[ -n "$CLAUDE" ]]; then echo "Claude Code:  $CLAUDE ($("$CLAUDE" --version 2>/dev/null | head -1))"; else echo "Claude Code:  not found"; fi
+if [[ -n "$CODEX" ]]; then echo "Codex:        $CODEX ($("$CODEX" --version 2>/dev/null | head -1))"; else echo "Codex:        not found"; fi
+if [[ -n "$COPILOT" ]]; then echo "Copilot CLI:  $COPILOT ($("$COPILOT" --version 2>/dev/null | head -1))"; else echo "Copilot CLI:  not found"; fi
+if [[ -z "$CLAUDE$CODEX$COPILOT" ]]; then
+  echo "! No AI found. Install one and sign in, then re-run this installer:"
+  echo "    Claude Code:  curl -fsSL https://claude.ai/install.sh | bash   then run: claude"
+  echo "    Codex:        brew install codex   then run: codex"
+  echo "    Copilot CLI:  brew install copilot-cli   then run: copilot  and /login"
+fi
 if [[ -n "$GH" ]]; then echo "GitHub CLI:   $GH (used to clone private repos)"; else echo "GitHub CLI:   not found (optional; git credentials are used instead)"; fi
 echo
 echo "Self-test:"

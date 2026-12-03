@@ -1,6 +1,6 @@
 // The local Claude Code helper, reached through background.js (native messaging): status, jobs, finding the
 // main ideas, updating a guide for new commits, sharing it on the PR, explanations, diagrams, cost estimates.
-import { A, S, atlasJob, isGuideJob, isIdeasAtlas, ui } from './state.js';
+import { A, S, agent, agentModel, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, ui } from './state.js';
 import { closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from './dom.js';
 import { put, saveCache, staleInfo } from './store.js';
 import { logItems, renderAll, renderPanel } from './views.js';
@@ -23,7 +23,7 @@ function getPort() {
   port.onMessage.addListener(onPortMessage);
   port.onDisconnect.addListener(() => {
     port = null;
-    const err = 'Connection to the Claude helper closed.';
+    const err = 'Connection to the PR Atlas helper closed.';
     for (const [id, j] of S.jobs) { j.reject(new Error(err)); S.jobs.delete(id); }
     for (const cb of calls.values()) cb({ ok: false, error: err });
     calls.clear();
@@ -36,7 +36,7 @@ const calls = new Map(), chunks = new Map();
 export function hostCall(type, payload, ms = 30000) {
   return new Promise(resolve => {
     const id = type + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const t = setTimeout(() => { calls.delete(id); resolve({ ok: false, error: 'No answer from the Claude helper.' }); }, ms);
+    const t = setTimeout(() => { calls.delete(id); resolve({ ok: false, error: 'No answer from the PR Atlas helper.' }); }, ms);
     calls.set(id, r => { clearTimeout(t); resolve(r); });
     try { getPort().postMessage({ type, id, payload }); } catch (e) { calls.delete(id); clearTimeout(t); resolve({ ok: false, error: e.message }); }
   });
@@ -50,8 +50,8 @@ function onPortMessage(msg) {
   if (msg.type === 'status') { const r = pending.get('status'); pending.delete('status'); r && r(msg); return; }
   if (msg.type === 'host-down') {
     S.claude = { status: 'missing', error: msg.error };
-    for (const [id, j] of S.jobs) { S.jobs.delete(id); j.reject(new Error(msg.error || 'Claude helper stopped.')); }
-    for (const cb of calls.values()) cb({ ok: false, error: msg.error || 'Claude helper stopped.' });
+    for (const [id, j] of S.jobs) { S.jobs.delete(id); j.reject(new Error(msg.error || 'The PR Atlas helper stopped.')); }
+    for (const cb of calls.values()) cb({ ok: false, error: msg.error || 'The PR Atlas helper stopped.' });
     calls.clear();
     renderJobs(); if (S.view) renderPanel(); return;
   }
@@ -78,26 +78,26 @@ async function checkClaudeNow(force) {
   if (S.claude.status === 'ok' && !force) return S.claude;
   S.claude.status = 'checking';
   const p = getPort();
-  const res = await new Promise(resolve => { pending.set('status', resolve); p.postMessage({ type: 'status' }); setTimeout(() => resolve({ ok: false, error: 'No answer from the Claude helper.' }), 15000); });
-  S.claude = res.ok ? { status: 'ok', version: res.version, host: res.host || '', gh: !!res.gh } : { status: 'missing', error: res.error };
+  const res = await new Promise(resolve => { pending.set('status', resolve); p.postMessage({ type: 'status' }); setTimeout(() => resolve({ ok: false, error: 'No answer from the PR Atlas helper.' }), 15000); });
+  S.claude = res.ok ? { status: 'ok', version: res.version, agents: res.agents || { claude: res.version || '?' }, host: res.host || '', gh: !!res.gh } : { status: 'missing', error: res.error };
   return S.claude;
 }
 function basePayload() {
   const m = S.model;
   return {
-    pr: { owner: S.pr.owner, repo: S.pr.repo, number: S.pr.number, url: S.pr.root, title: S.meta?.title || '', body: S.meta?.body || '' },
+    pr: { kind: S.pr.kind || 'github', host: S.pr.host || 'github.com', owner: S.pr.owner, repo: S.pr.repo, number: S.pr.number, url: S.pr.root, title: S.meta?.title || '', body: S.meta?.body || '' },
     diff: S.diff.length > 6e6 ? S.diff.slice(0, 6e6) : S.diff,
     files: m.files.map(f => ({ path: f.path, status: f.status, add: f.add, del: f.del, role: f.role })),
     groups: (m.groups || []).map(g => ({ id: g.id, title: g.title, note: g.note, paths: g.paths })),
     digest: S.digest,
-    model: S.settings.model || '', effort: S.settings.effort || ''
+    agent: agent(), model: agentModel(), effort: S.settings.effort || ''
   };
 }
 async function startJob(kind, extra, title, quiet) {
   const st = await checkClaude();
   if (st.status !== 'ok') { if (!quiet) openSetup(st.error); throw new Error('no-claude'); }
   const id = kind + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const job = { id, kind, focus: extra.focus || null, title, started: Date.now(), progress: 'Starting Claude Code…', log: [], prKey: S.pr?.key, diffKey: S.model?.key };
+  const job = { id, kind, focus: extra.focus || null, title, started: Date.now(), progress: 'Starting ' + aiFull() + '…', log: [], prKey: S.pr?.key, diffKey: S.model?.key };
   const done = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
   S.jobs.set(id, job);
   getPort().postMessage({ type: 'run', id, kind, payload: { ...basePayload(), ...extra } });
@@ -121,18 +121,18 @@ export function renderJobs() {
 export const tickJobTimes = () => { for (const el of ui.overlay.querySelectorAll('.pa-job-time')) el.textContent = fmtElapsed(+el.dataset.start); };
 export async function runAtlas({ fresh = false, auto = false } = {}) {
   if (!S.model) { if (!auto) toast(S.error ? 'The PR did not load: ' + S.error : 'Still loading the PR…'); return; }
-  if (atlasJob()) { if (!auto) toast('Claude is already analyzing this PR'); return; }
+  if (atlasJob()) { if (!auto) toast(aiName() + ' is already analyzing this PR'); return; }
   const pr = S.pr, key = S.model.key;
   S.atlasError = null;
   try {
     const p = startJob('atlas', fresh ? { noCache: true } : {}, 'Finding the main ideas', auto);
     const res = await p;
     if (S.pr !== pr || S.model?.key !== key) return;
-    if (!isIdeasAtlas(res.data)) throw new Error('Claude returned an old-format answer. Re-run the helper installer.');
+    if (!isIdeasAtlas(res.data)) throw new Error(aiName() + ' returned an old-format answer. Re-run the helper installer.');
     recordRun(res); adoptAtlas(res.data);
     // no toast: the source line already says when and how long
   } catch (e) {
-    if (e.message !== 'no-claude' && e.message !== 'cancelled') { S.atlasError = e.message; if (isIdeasAtlas(S.atlas)) toast('Claude: ' + e.message, 8000); }
+    if (e.message !== 'no-claude' && e.message !== 'cancelled') { S.atlasError = e.message; if (isIdeasAtlas(S.atlas)) toast(aiName() + ': ' + e.message, 8000); }
     if (S.view) renderPanel();
   }
 }
@@ -157,7 +157,7 @@ const MIN_HELPER = [3, 7, 0];
 export const helperOk = () => { const v = String(S.claude.host || '0').split('.').map(Number); for (let i = 0; i < 3; i++) if ((v[i] || 0) !== MIN_HELPER[i]) return (v[i] || 0) > MIN_HELPER[i]; return true; };
 // a teammate may have shared a guide on the PR (as a comment): use it instead of running Claude
 async function checkShared() {
-  if (S.sharedFor === S.model.key || !helperOk() || S.claude.gh === false) return;
+  if (S.sharedFor === S.model.key || !isGitHub() || !helperOk() || S.claude.gh === false) return;
   S.sharedFor = S.model.key; S.sharedOld = null;
   const pr = S.pr, key = S.model.key;
   const r = await hostCall('shared', { pr: { owner: pr.owner, repo: pr.repo, number: pr.number }, diffKey: key,
@@ -178,7 +178,7 @@ export function useSharedOld() {
 export async function runUpdate() {
   if (!S.stale || !isIdeasAtlas(S.atlas)) return runAtlas({ fresh: true });
   if (!helperOk()) return openSetupOld();
-  if (atlasJob()) return toast('Claude is already working on this PR');
+  if (atlasJob()) return toast(aiName() + ' is already working on this PR');
   const pr = S.pr, key = S.model.key, st = S.stale;
   const prev = { ...S.atlas }; delete prev._meta;
   S.atlasError = null;
@@ -187,17 +187,17 @@ export async function runUpdate() {
     renderPanel();
     const res = await p;
     if (S.pr !== pr || S.model?.key !== key) return;
-    if (!isIdeasAtlas(res.data)) throw new Error('Claude returned no ideas.');
+    if (!isIdeasAtlas(res.data)) throw new Error(aiName() + ' returned no ideas.');
     recordRun(res); adoptAtlas(res.data);
     toast('Guide updated for the new commits');
   } catch (e) {
-    if (e.message !== 'no-claude' && e.message !== 'cancelled') toast('Claude: ' + e.message, 8000);
+    if (e.message !== 'no-claude' && e.message !== 'cancelled') toast(aiName() + ': ' + e.message, 8000);
     renderPanel();
   }
 }
 // sharing: one comment on the PR, posted with the user's gh
 function openSetupOld() {
-  showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Update the Claude helper'),
+  showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Update the PR Atlas helper'),
     h('p', {}, 'This needs a newer helper than the one Chrome is using' + (S.claude.host ? ' (' + S.claude.host + ')' : '') + '. Run the installer again; it fetches the latest helper.'),
     h('p', { class: 'pa-sub' }, installWhere), installCmd(),
     h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); closeModal(); toast(helperOk() ? 'Helper is up to date' : 'Still the old helper'); } }, 'Check again'))));
@@ -209,7 +209,7 @@ export function openShare() {
   const pr = S.pr, again = !!S.cache.sharedUrl;
   showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Share this guide with your team'),
     h('p', {}, (again ? 'Updates your PR Atlas comment on ' : 'Posts one comment on ') + pr.owner + '/' + pr.repo + ' #' + pr.number + ' through your GitHub CLI (gh).'),
-    h('p', { class: 'pa-sub' }, 'Everyone who can see this PR sees a short summary: the ideas, the files to read and what to check. The full guide is hidden inside the comment, so teammates with PR Atlas open it instantly without running Claude. Review ticks stay personal.'),
+    h('p', { class: 'pa-sub' }, 'Everyone who can see this PR sees a short summary: the ideas, the files to read and what to check. The full guide is hidden inside the comment, so teammates with PR Atlas open it instantly without running their AI. Review ticks stay personal.'),
     h('div', { class: 'pa-row-btns' },
       h('button', { class: 'pa-btn primary', onclick: e => doShare(e.currentTarget) }, again ? 'Update comment' : 'Post comment'),
       h('button', { class: 'pa-btn ghost', onclick: closeModal }, 'Cancel'))));
@@ -245,7 +245,7 @@ export async function runExplain(n, question) {
     if (S.pr !== pr || S.model?.key !== key) return; // you moved to another PR meanwhile (the helper keeps the answer cached)
     S.cache.explain[n.path] = { text: res.data.text, question: question || '' }; saveCache();
     refreshAsk(n);
-  } catch (e) { if (e.message !== 'no-claude' && e.message !== 'cancelled') toast('Claude: ' + e.message, 7000); refreshAsk(n); }
+  } catch (e) { if (e.message !== 'no-claude' && e.message !== 'cancelled') toast(aiName() + ': ' + e.message, 7000); refreshAsk(n); }
 }
 const refreshAsk = n => { if (ui.askFor === n.path && modalOpen()) openAsk(n); };
 export async function runDiagram(kind, focus) {
@@ -257,5 +257,5 @@ export async function runDiagram(kind, focus) {
     if (S.pr !== pr || S.model?.key !== key) return;
     S.cache[kind] = S.cache[kind] || {}; S.cache[kind][focus || '_pr'] = res.data; saveCache();
     if (S.mode === kind) renderDiagram(kind);
-  } catch (e) { if (e.message !== 'no-claude' && e.message !== 'cancelled') toast('Claude: ' + e.message, 7000); if (S.mode === kind) renderDiagram(kind); }
+  } catch (e) { if (e.message !== 'no-claude' && e.message !== 'cancelled') toast(aiName() + ': ' + e.message, 7000); if (S.mode === kind) renderDiagram(kind); }
 }
