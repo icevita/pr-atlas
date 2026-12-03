@@ -33,7 +33,9 @@ To remove it, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command`.
 
 Open any PR on github.com and click the PR Atlas toolbar icon (or press **⌥⇧A**). A **thin side panel** opens on the right for that tab only (other tabs stay clean). Click the icon again to close it.
 
-**After updating the extension, reload the extension in `chrome://extensions` and then reload your open GitHub tabs once.** (If you forget, full screen now tells you instead of closing the panel.)
+**Updates are one click.** When a newer PR Atlas is on GitHub, the settings gear gets a small dot, and Settings offers **Update to X.Y.Z**. The Claude helper downloads it into your PR Atlas folder, keeps a backup of the old version in `~/Library/Application Support/PR-Atlas/backups/`, and restarts PR Atlas; open GitHub tabs get the new version without a reload. The helper checks GitHub at most once a day. It only updates the folder Chrome actually loads, and it leaves a git checkout with local changes alone. The Chrome Web Store version updates itself instead.
+
+Updated the folder some other way? Reload PR Atlas in `chrome://extensions`. (If a GitHub tab still misbehaves, full screen tells you to reload it.)
 
 The panel follows the way people review:
 
@@ -106,7 +108,8 @@ Claude reads code that someone else wrote, so the helper treats the PR as untrus
 
 ## Troubleshooting
 - **"Claude helper is not installed"**: run the installer, then reload the GitHub tab.
-- **"Update the Claude helper"** (when sharing or updating): Chrome is still using an older copy of the helper. Run the installer once; from then on the helper is used straight from this folder and updates with the extension.
+- **"Update the Claude helper"** (when sharing or updating): Chrome is still using an older copy of the helper. Run the install command again.
+- **"Chrome loads PR Atlas from another folder"** (when updating): the helper runs from a different PR Atlas folder than the one Chrome loads, so an update there would not reach you. Run the install command, then Load unpacked `~/PR-Atlas`; the panel shows both steps.
 - **"Reload the GitHub tab once, then try full screen again"**: the tab was open before the extension was (re)loaded and Chrome blocked the fix-up. Press ⌘R on the GitHub tab.
 - **"Could not load this PR / GitHub answered 503"**: GitHub's `.diff` page timed out or was overloaded (it happens on busy moments and on big PRs). PR Atlas retries both of GitHub's diff addresses, then loads the diff through the GitHub CLI (`gh`, via the helper), which uses GitHub's API instead of the web page. GitHub's API leaves out the diff of very large files; those files say so, and they never count as "changed by new commits". If that fails too, it tries again by itself every 20 seconds while the panel is visible, or press **Try again now**. For the fallback, `gh auth login` must have been run once.
 - **"Claude Code CLI not found"**: install Claude Code, run `claude` once, then re-run the installer so it picks up the new PATH.

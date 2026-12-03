@@ -30,6 +30,12 @@ async function ensureContent(tabId) {
   try { await chrome.scripting.executeScript({ target: { tabId }, files: chrome.runtime.getManifest().content_scripts[0].js }); } catch { return false; }
   return ping();
 }
+// After an update (or a reload in chrome://extensions) open GitHub tabs still run the old, orphaned page script: give them a fresh one.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason !== 'update') return;
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts[0].matches }).catch(() => []);
+  for (const t of tabs) if (t.id && !t.discarded) ensureContent(t.id);
+});
 async function activeTab() { const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); return t; }
 
 chrome.commands.onCommand.addListener(async cmd => {

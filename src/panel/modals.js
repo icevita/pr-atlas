@@ -8,6 +8,7 @@ import { AUTO_MIN_FILES, autoMode, checkClaude, runExplain } from './claude.js';
 import { openInDiff, select } from './nav.js';
 import { renderAll, renderPanel } from './views.js';
 import { rebuild } from './main.js';
+import { updateField } from './update.js';
 // The helper installer, the same for unpacked and Chrome Web Store installs: the one-liner downloads
 // (or updates) the repo in ~/PR-Atlas and runs host/Install-Claude-Helper.command, which registers
 // both extension IDs. It works from any folder, so no "run it from the PR Atlas folder" step.
@@ -77,8 +78,9 @@ export function openSettings() {
   const status = st.status === 'ok' ? h('div', { class: 'pa-ok' }, '● Connected to Claude Code ' + (st.version || '')) :
     st.status === 'checking' ? h('div', {}, 'Checking…') :
       h('div', { class: 'pa-bad' }, '● ' + friendlyError(st.error), h('button', { class: 'pa-btn ghost', onclick: () => openSetup(st.error) }, 'How to connect'));
-  showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Settings'),
+  showModal(h('div', { class: 'pa-settings pa-settings-main' }, h('h3', {}, 'Settings'),
     h('div', { class: 'pa-field' }, h('label', {}, 'Claude connection'), status, h('button', { class: 'pa-btn ghost', onclick: () => { checkClaude(true).then(openSettings); } }, 'Re-check')),
+    updateField(() => { if (ui.modal.querySelector('.pa-settings-main')) openSettings(); }),
     h('div', { class: 'pa-field' }, h('label', {}, 'When you open PR Atlas on a PR'),
       (() => { const s = h('select', { onchange: () => { S.settings.autoRun = s.value; saveSettings(); } },
         ...[['always', 'Analyze it right away'], ['large', 'Analyze PRs with ' + AUTO_MIN_FILES + '+ files, ask for smaller ones'], ['ask', 'Ask me first']].map(([v, l]) => h('option', { value: v, selected: autoMode() === v }, l))); return s; })(),

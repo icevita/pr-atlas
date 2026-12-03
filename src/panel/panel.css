@@ -758,3 +758,8 @@ code, .pa-ref { font: 0.92em/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 /* the side panel's toast sits above the Reviewed · Next button instead of on it */
 .compact:not(.wide):has(.pa-drawer:not([hidden])) .pa-toast { bottom: 76px; }
+/* 3.11: one-click updates for unpacked installs */
+.pa-icon.pa-has-update { position: relative; color: var(--accent); }
+.pa-icon.pa-has-update::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+.pa-upd { margin: 0 0 8px; }
+.pa-upd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

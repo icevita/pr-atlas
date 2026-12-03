@@ -10,6 +10,7 @@ import { askViewing, collapse, continueReview, expandFull, followPage, nextIdea,
 import { renderAll } from './views.js';
 import { activeGraph } from './diagrams.js';
 import { openAsk, openHelp, openSearch, openSettings } from './modals.js';
+import { afterUpdate, checkForUpdate } from './update.js';
 function scaffold() {
   ui.wrap = h('div', { class: 'pa-wrap compact' + (WIDE ? ' wide' : '') });
   ui.overlay = h('div', { class: 'pa-overlay', role: 'main', 'aria-label': 'PR Atlas' });
@@ -25,7 +26,7 @@ function scaffold() {
       h('div', { class: 'pa-top-actions' },
         iconBtn('search', 'Find a file  ( / )', () => openSearch()),
         (ui.expandBtn = iconBtn(WIDE ? 'collapse' : 'expand', WIDE ? 'Back to the side panel (Esc)' : 'Full screen', () => expandFull())),
-        iconBtn('settings', 'Claude connection & settings', () => openSettings()),
+        (ui.settingsBtn = iconBtn('settings', 'Claude connection & settings', () => openSettings())),
         iconBtn('help', 'Keyboard shortcuts  ( ? )', () => openHelp()))));
   ui.route = h('aside', { class: 'pa-route' });
   ui.stage = h('section', { class: 'pa-stage' });
@@ -192,7 +193,8 @@ function boot() {
   window.addEventListener('pagehide', () => { flushSaves(); });
   chrome.runtime.onMessage.addListener(onMessage);
   watchTab(onUrl);
-  checkClaude();
+  checkClaude().then(() => checkForUpdate());
+  afterUpdate();
   setInterval(tickJobTimes, 1000);
   if (WIDE) { window.parent.postMessage({ pa: 'wide-ready' }, '*'); return; }
   if (!TAB) return;

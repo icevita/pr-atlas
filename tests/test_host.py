@@ -329,5 +329,195 @@ class SplitDiff(unittest.TestCase):
         self.assertIn("a/y b/y", (d / "files" / "0002.diff").read_text())
         self.assertEqual((d / "files" / "0001.diff").read_text().count("diff --git a/L b/L"), 2)
 
+
+
+# ---------------------------------------------------------------- self-update
+def release(version, files=None, name="PR Atlas", extra=None):
+    """A GitHub-style archive: one top folder holding the extension."""
+    import io, tarfile
+    files = dict(files or {"src/a.js": "new a", "src/new.js": "new file"})
+    files.setdefault("manifest.json", json.dumps({"manifest_version": 3, "name": name, "version": version}))
+    files.setdefault("host/pr_atlas_host.py", "# helper " + version)
+    files.setdefault("host/Install-Claude-Helper.command", "#!/bin/zsh\necho hi\n")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for path, text in files.items():
+            data = text.encode()
+            ti = tarfile.TarInfo("pr-atlas-main/" + path)
+            ti.size, ti.mode = len(data), (0o755 if path.endswith(".command") else 0o644)
+            tf.addfile(ti, io.BytesIO(data))
+        for ti, data in (extra or []):
+            tf.addfile(ti, io.BytesIO(data) if data is not None else None)
+    return buf.getvalue()
+
+
+class SelfUpdateTest(unittest.TestCase):
+    def setUp(self):
+        self.m = load()
+        self.root = Path(tempfile.mkdtemp()) / "PR-Atlas"
+        for path, text in {"manifest.json": json.dumps({"manifest_version": 3, "name": "PR Atlas", "version": "3.11.0"}),
+                           "host/pr_atlas_host.py": "# helper 3.11.0", "src/a.js": "old a", "src/old.js": "removed later",
+                           "src/.DS_Store": "x", ".DS_Store": "finder", "notes.txt": "not in the release"}.items():
+            p = self.root / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        self.m.SELF_ROOT = str(self.root)
+        self.urls = []
+
+    def serve(self, manifest=None, tarball=None):
+        def fetch(url, limit, timeout):
+            self.urls.append(url)
+            if url.endswith("manifest.json"):
+                return json.dumps(manifest).encode()
+            return tarball
+        self.m.fetch_bytes = fetch
+
+    def test_versions_compare_as_numbers(self):
+        v = self.m.vtuple
+        self.assertTrue(v("3.11.0") > v("3.10.9"))
+        self.assertTrue(v("3.10.10") > v("3.10.9"))
+        self.assertEqual(v("x"), ())
+
+    def test_check_reports_latest_and_this_folder(self):
+        self.serve(manifest={"name": "PR Atlas", "version": "3.11.2"})
+        r = self.m.update_check({})
+        self.assertEqual((r["latest"], r["local"], r["root"], r["git"]), ("3.11.2", "3.11.0", str(self.root), False))
+        self.assertIn("raw.githubusercontent.com/icevita/pr-atlas/main/manifest.json", self.urls[0])
+
+    def test_check_refuses_another_manifest(self):
+        self.serve(manifest={"name": "Something else", "version": "9.0.0"})
+        with self.assertRaises(RuntimeError):
+            self.m.update_check({})
+
+    def test_probe_writes_a_token_and_cleanup_removes_it(self):
+        r = self.m.update_probe({})
+        self.assertEqual((self.root / "host" / ".update-probe").read_text(), r["token"])
+        self.assertGreaterEqual(len(r["token"]), 20)
+        self.m.update_cleanup({})
+        self.assertFalse((self.root / "host" / ".update-probe").exists())
+
+    def test_refuses_a_folder_that_is_not_pr_atlas(self):
+        self.m.SELF_ROOT = tempfile.mkdtemp()
+        with self.assertRaises(RuntimeError):
+            self.m.update_probe({})
+        with self.assertRaises(RuntimeError):
+            self.m.update_apply({})
+
+    def test_apply_mirrors_the_release_and_keeps_a_backup(self):
+        self.serve(tarball=release("3.11.1"))
+        self.m.update_probe({})
+        fallback = self.m.CONFIG.parent / "pr_atlas_host.py"
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        fallback.write_text("# old fallback")
+        r = self.m.update_apply({})
+        self.assertEqual((r["version"], r["from"], r["changed"]), ("3.11.1", "3.11.0", True))
+        self.assertIn("archive/refs/heads/main.tar.gz", self.urls[-1])
+        self.assertEqual((self.root / "src/a.js").read_text(), "new a")
+        self.assertEqual((self.root / "src/new.js").read_text(), "new file")
+        self.assertFalse((self.root / "src/old.js").exists())       # gone from the release: removed
+        self.assertFalse((self.root / "notes.txt").exists())
+        self.assertFalse((self.root / "src/.DS_Store").exists())
+        self.assertTrue((self.root / ".DS_Store").exists())         # the folder's own top-level dot files stay
+        self.assertFalse((self.root / "host/.update-probe").exists())
+        self.assertTrue(os.access(self.root / "host/Install-Claude-Helper.command", os.X_OK))
+        self.assertEqual(fallback.read_text(), "# helper 3.11.1")
+        backup = Path(r["backup"])
+        self.assertEqual(json.loads((backup / "manifest.json").read_text())["version"], "3.11.0")
+        self.assertEqual((backup / "src/old.js").read_text(), "removed later")
+        self.assertFalse((backup / "host/.update-probe").exists())
+        self.assertEqual(list(self.root.parent.iterdir()), [self.root])  # nothing left next to the folder
+
+    def test_apply_keeps_the_last_three_backups(self):
+        for v in ("3.11.1", "3.11.2", "3.11.3", "3.11.4"):
+            self.serve(tarball=release(v))
+            self.m.update_apply({})
+        self.assertEqual(len(list((self.m.CONFIG.parent / "backups").iterdir())), 3)
+
+    def test_apply_does_nothing_when_github_is_not_newer(self):
+        self.serve(tarball=release("3.11.0"))
+        r = self.m.update_apply({})
+        self.assertEqual((r["version"], r["changed"]), ("3.11.0", False))
+        self.assertEqual((self.root / "src/a.js").read_text(), "old a")
+        self.assertFalse((self.m.CONFIG.parent / "backups").exists())
+
+    def test_apply_refuses_a_download_that_is_not_pr_atlas(self):
+        self.serve(tarball=release("9.0.0", name="Other"))
+        with self.assertRaises(RuntimeError):
+            self.m.update_apply({})
+        self.assertEqual((self.root / "src/old.js").read_text(), "removed later")
+
+    def test_refuses_a_release_chrome_could_not_load(self):
+        self.serve(tarball=release("3.11.1", {"src/a.js": "new a", "host/__pycache__/x.pyc": "bytecode"}))
+        with self.assertRaisesRegex(RuntimeError, "refuse to load"):
+            self.m.update_apply({})
+        self.assertEqual((self.root / "src/a.js").read_text(), "old a")
+        self.assertFalse((self.m.CONFIG.parent / "backups").exists())
+
+    def test_unsafe_paths_are_refused_and_links_skipped(self):
+        import tarfile
+        bad = tarfile.TarInfo("pr-atlas-main/../../evil.txt"); bad.size = 1
+        with self.assertRaises(RuntimeError):
+            self.m.safe_extract(release("3.11.1", extra=[(bad, b"x")]), Path(tempfile.mkdtemp()) / "x")
+        link = tarfile.TarInfo("pr-atlas-main/src/link.js"); link.type = tarfile.SYMTYPE; link.linkname = "/etc/passwd"
+        top = self.m.safe_extract(release("3.11.1", extra=[(link, None)]), Path(tempfile.mkdtemp()) / "x")
+        self.assertFalse(os.path.lexists(top / "src/link.js"))
+        self.assertTrue((top / "src/a.js").is_file())
+
+    def test_a_failed_copy_puts_the_old_version_back(self):
+        self.serve(tarball=release("3.11.1"))
+        real, calls = self.m.mirror, []
+        def flaky(src, dst, top=True):
+            calls.append(src)
+            if len(calls) == 1:
+                (Path(dst) / "src/a.js").write_text("half written")
+                raise OSError("disk full")
+            return real(src, dst, top)
+        self.m.mirror = flaky
+        with self.assertRaises(OSError):
+            self.m.update_apply({})
+        self.assertEqual((self.root / "src/a.js").read_text(), "old a")
+        self.assertEqual(json.loads((self.root / "manifest.json").read_text())["version"], "3.11.0")
+
+    def git_stub(self, status="", origin="https://github.com/icevita/pr-atlas.git"):
+        (self.root / ".git").mkdir(exist_ok=True)
+        cmds = []
+        def run(cmd, cwd=None, env=None, timeout=300, check=True):
+            cmds.append(cmd[1:])
+            if cmd[1] == "status":
+                return status
+            if cmd[1] == "remote":
+                return origin + "\n"
+            if cmd[1] == "pull":
+                (self.root / "manifest.json").write_text(json.dumps({"manifest_version": 3, "name": "PR Atlas", "version": "3.11.5"}))
+            return ""
+        self.m.run, self.m.which = run, (lambda name, env: "/usr/bin/" + name)
+        return cmds
+
+    def test_git_checkout_with_local_changes_is_left_alone(self):
+        cmds = self.git_stub(status=" M src/a.js\n")
+        with self.assertRaisesRegex(RuntimeError, "local changes"):
+            self.m.update_apply({})
+        self.assertNotIn(["pull", "--ff-only", "--quiet"], cmds)
+
+    def test_git_checkout_of_another_repo_is_left_alone(self):
+        cmds = self.git_stub(origin="git@github.com:someone/fork.git")
+        with self.assertRaisesRegex(RuntimeError, "another repository"):
+            self.m.update_apply({})
+        self.assertNotIn(["pull", "--ff-only", "--quiet"], cmds)
+
+    def test_clean_git_checkout_is_pulled(self):
+        cmds = self.git_stub()
+        r = self.m.update_apply({})
+        self.assertIn(["pull", "--ff-only", "--quiet"], cmds)
+        self.assertEqual((r["version"], r["changed"]), ("3.11.5", True))
+        self.assertEqual((self.root / "src/old.js").read_text(), "removed later")  # git owns the files
+
+    def test_calls_reach_the_update_functions(self):
+        self.serve(manifest={"name": "PR Atlas", "version": "3.12.0"})
+        self.m.handle_call({"type": "update-check", "id": "u1", "payload": {}})
+        self.assertEqual(self.m.sent[-1]["id"], "u1")
+        self.assertTrue(self.m.sent[-1]["ok"])
+        self.assertEqual(self.m.sent[-1]["latest"], "3.12.0")
+
 if __name__ == "__main__":
     unittest.main()

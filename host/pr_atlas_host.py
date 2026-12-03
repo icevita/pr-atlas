@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.10.4"
+VERSION = "3.11.0"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 if sys.platform == "darwin":
@@ -762,7 +762,8 @@ def split_for_chrome(text):
 def handle_call(msg):
     t, cid = msg.get("type"), msg.get("id")
     try:
-        r = {"share": share, "shared": shared, "diff": pr_diff, "viewed": viewed}[t](msg.get("payload") or {})
+        r = {"share": share, "shared": shared, "diff": pr_diff, "viewed": viewed, "update-check": update_check, "update-probe": update_probe,
+             "update-apply": update_apply, "update-cleanup": update_cleanup}[t](msg.get("payload") or {})
         text = r.pop("diff", None)
         if text is not None:
             chunks = split_for_chrome(text)
@@ -1235,6 +1236,227 @@ def ping():
     return {"type": "pong", "claude": version, "gh": bool(which("gh", env)), "git": bool(which("git", env)), "host": VERSION}
 
 
+# ---------------------------------------------------------------- self-update (unpacked / GitHub installs)
+# The installer's wrapper runs this file from host/ inside the extension folder, so the helper can update that
+# folder in place from GitHub. The panel first checks that Chrome loads PR Atlas from this same folder (it reads
+# back a token we write into host/). Chrome Web Store installs update themselves and never ask.
+UPDATE_REPO = "icevita/pr-atlas"
+UPDATE_MAX_BYTES = 60 * 1024 * 1024
+PROBE = ".update-probe"
+SELF_ROOT = None  # tests point this at a folder
+_update_lock = threading.Lock()
+
+
+def vtuple(v):
+    try:
+        return tuple(int(x) for x in str(v).strip().split("."))
+    except Exception:
+        return ()
+
+
+def update_urls():
+    base = os.environ.get("PR_ATLAS_UPDATE_BASE", "").rstrip("/")  # tests only: a local server
+    if base:
+        return base + "/manifest.json", base + "/main.tar.gz"
+    return ("https://raw.githubusercontent.com/%s/main/manifest.json" % UPDATE_REPO,
+            "https://github.com/%s/archive/refs/heads/main.tar.gz" % UPDATE_REPO)
+
+
+def fetch_bytes(url, limit, timeout):
+    curl = shutil.which("curl") or ("/usr/bin/curl" if os.path.exists("/usr/bin/curl") else None)
+    if curl:  # curl uses the system certificates on every Mac; Python's own store may be empty
+        p = subprocess.run([curl, "-fsSL", "--max-time", str(timeout), "--max-filesize", str(limit), url],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout + 15)
+        if p.returncode != 0:
+            raise RuntimeError("Download from GitHub failed: " + (p.stderr.decode("utf-8", "replace").strip()[-200:] or "curl exit %d" % p.returncode))
+        data = p.stdout
+    else:
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            data = r.read(limit + 1)
+    if len(data) > limit:
+        raise RuntimeError("The download is larger than expected.")
+    return data
+
+
+def read_manifest(folder):
+    try:
+        return json.loads((Path(folder) / "manifest.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def is_pr_atlas(folder):
+    m = read_manifest(folder)
+    return bool(m and m.get("name") == "PR Atlas" and m.get("manifest_version") == 3 and vtuple(m.get("version"))
+                and (Path(folder) / "host" / "pr_atlas_host.py").is_file())
+
+
+def ext_root():
+    root = Path(SELF_ROOT) if SELF_ROOT else Path(__file__).resolve().parent.parent
+    if not is_pr_atlas(root):
+        raise RuntimeError("The Claude helper is not running from a PR Atlas folder. Run the install command again.")
+    return root
+
+
+def update_check(payload):
+    try:
+        root = ext_root()
+    except Exception:
+        root = None
+    remote = json.loads(fetch_bytes(update_urls()[0], 200000, 20).decode("utf-8"))
+    if remote.get("name") != "PR Atlas" or not vtuple(remote.get("version")):
+        raise RuntimeError("GitHub returned an unexpected manifest.")
+    local = (read_manifest(root) or {}) if root else {}
+    return {"latest": str(remote["version"]), "root": str(root or ""), "local": str(local.get("version") or ""),
+            "git": bool(root and (root / ".git").exists())}
+
+
+def update_probe(payload):
+    root = ext_root()
+    token = base64.urlsafe_b64encode(os.urandom(18)).decode("ascii")
+    (root / "host" / PROBE).write_text(token)
+    return {"token": token, "root": str(root)}
+
+
+def update_cleanup(payload=None):
+    try:
+        (ext_root() / "host" / PROBE).unlink()
+    except Exception:
+        pass
+    return {}
+
+
+def safe_extract(data, dest):
+    """Unpack a GitHub archive (.tar.gz) into dest: plain files and folders only, nothing outside dest."""
+    import io
+    import tarfile
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+        for m in tf.getmembers():
+            parts = Path(m.name).parts
+            if not parts or m.name.startswith(("/", "\\")) or ".." in parts:
+                raise RuntimeError("The download has an unsafe path: " + m.name[:120])
+            if not (m.isfile() or m.isdir()):
+                continue  # links, devices: the extension has none
+            target = dest.joinpath(*parts)
+            if m.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(m) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+            os.chmod(target, 0o755 if m.mode & 0o111 else 0o644)
+    tops = list(dest.iterdir())
+    if len(tops) != 1 or not tops[0].is_dir():
+        raise RuntimeError("The download does not look like PR Atlas.")
+    return tops[0]
+
+
+def reserved_name(folder):
+    """Chrome refuses to load an extension that has a file or folder named _something (other than _locales)."""
+    for d, dirs, files in os.walk(str(folder)):
+        for n in sorted(dirs + files):
+            if n.startswith("_") and n != "_locales":
+                return os.path.relpath(os.path.join(d, n), str(folder))
+    return None
+
+
+def mirror(src, dst, top=True):
+    """Make dst match src (like rsync -a --delete), keeping dst's own top-level dot entries (.git, .DS_Store)."""
+    src, dst = Path(src), Path(dst)
+    names = set(os.listdir(src))
+    for n in os.listdir(dst):
+        if n in names or (top and n.startswith(".")):
+            continue
+        p = dst / n
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+    for n in sorted(names):
+        s, d = src / n, dst / n
+        if s.is_dir():
+            if d.is_symlink() or (d.exists() and not d.is_dir()):
+                d.unlink()
+            d.mkdir(exist_ok=True)
+            mirror(s, d, False)
+        else:
+            if d.is_dir() and not d.is_symlink():
+                shutil.rmtree(d)
+            tmp = d.with_name("." + n + ".pa-new")
+            shutil.copy2(s, tmp)
+            os.replace(tmp, d)
+
+
+def backup_folder(root, version):
+    base = CONFIG.parent / "backups"
+    base.mkdir(parents=True, exist_ok=True)
+    stamp = "%s-%s" % (version, time.strftime("%Y%m%d-%H%M%S"))
+    dst, i = base / stamp, 1
+    while dst.exists():
+        i += 1
+        dst = base / ("%s-%d" % (stamp, i))
+    shutil.copytree(str(root), str(dst), ignore=lambda d, names: [n for n in names if n in (".git", PROBE)])
+    for old in sorted((p for p in base.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)[:-3]:
+        shutil.rmtree(old, ignore_errors=True)  # keep the last three
+    return dst
+
+
+def update_git(root, cur):
+    env = env_for_tools()
+    git = which("git", env)
+    if not git:
+        raise RuntimeError("This PR Atlas folder is a git checkout, and git was not found.")
+    if run([git, "status", "--porcelain"], cwd=str(root), env=env, timeout=30).strip():
+        raise RuntimeError("This PR Atlas folder is a git checkout with local changes, so it was left alone. Commit or stash them, then run git pull in " + str(root) + ".")
+    origin = run([git, "remote", "get-url", "origin"], cwd=str(root), env=env, timeout=30, check=False).strip()
+    if not re.search(r"[:/]%s(\.git)?/?$" % re.escape(UPDATE_REPO), origin):
+        raise RuntimeError("This PR Atlas folder is a git checkout of another repository, so it was left alone. Update it with git pull.")
+    run([git, "pull", "--ff-only", "--quiet"], cwd=str(root), env=env, timeout=180)
+    new = (read_manifest(root) or {}).get("version") or cur
+    return {"version": new, "from": cur, "changed": vtuple(new) > vtuple(cur)}
+
+
+def update_apply(payload):
+    if not _update_lock.acquire(blocking=False):
+        raise RuntimeError("An update is already running.")
+    try:
+        root = ext_root()
+        cur = read_manifest(root)["version"]
+        update_cleanup()
+        if (root / ".git").exists():
+            return update_git(root, cur)
+        data = fetch_bytes(update_urls()[1], UPDATE_MAX_BYTES, 120)
+        work = Path(tempfile.mkdtemp(prefix="pr-atlas-update-"))
+        try:
+            src = safe_extract(data, work / "x")
+            if not is_pr_atlas(src):
+                raise RuntimeError("The download is not PR Atlas.")
+            bad = reserved_name(src)
+            if bad:
+                raise RuntimeError("The download has a file Chrome would refuse to load (%s), so nothing was changed." % bad)
+            new = read_manifest(src)["version"]
+            if vtuple(new) <= vtuple(cur):
+                return {"version": cur, "from": cur, "changed": False}
+            backup = backup_folder(root, cur)
+            try:
+                mirror(src, root)
+            except Exception:
+                mirror(backup, root)  # put the previous version back
+                raise
+            fallback = CONFIG.parent / "pr_atlas_host.py"  # the installer's copy, used if this folder moves
+            if fallback.is_file():
+                shutil.copy2(str(src / "host" / "pr_atlas_host.py"), str(fallback))
+            log("self-update", cur, "->", new, root)
+            return {"version": new, "from": cur, "changed": True, "backup": str(backup)}
+        finally:
+            shutil.rmtree(str(work), ignore_errors=True)
+    finally:
+        _update_lock.release()
+
+
 def main():
     os.umask(0o077)  # cache holds private code, diffs and results
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
@@ -1264,7 +1486,7 @@ def main():
             threading.Thread(target=start_job, args=(msg,), daemon=True).start()
         elif t == "cancel":
             cancel_job(msg.get("id"))
-        elif t in ("share", "shared", "diff", "viewed"):
+        elif t in ("share", "shared", "diff", "viewed", "update-check", "update-probe", "update-apply", "update-cleanup"):
             threading.Thread(target=handle_call, args=(msg,), daemon=True).start()
     # Chrome closed the connection: running workers keep going and save their results.
 
