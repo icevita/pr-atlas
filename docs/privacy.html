@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Atlas privacy policy</title>
+<link rel="icon" href="img/icon.png">
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--ink:#e6edf3;--mute:#9aa4b0;--line:#2a313a;--acc:#b392f0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px max(5vw,16px) 64px}
+a{color:var(--acc)}
+h1{font-size:clamp(30px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:24px 0 8px}
+h2{font-size:21px;margin:36px 0 8px}
+p,li{color:var(--ink)}
+.mute{color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.back{color:var(--mute);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">← PR Atlas</a>
+<h1>Privacy policy</h1>
+<p class="mute">Applies to the PR Atlas browser extension and its optional macOS helper. Last updated December 3, 2026.</p>
+
+<p><b>In short: PR Atlas has no server, no account, no analytics and no tracking.</b> It runs in your browser and on your Mac. The only outside services involved are GitHub, where your pull request already lives, and Anthropic, through your own Claude Code under your own Claude account. The author of PR Atlas never receives any of your data.</p>
+
+<h2>What the extension reads</h2>
+<p>When you open PR Atlas on a GitHub pull request, it reads that pull request's diff and file list from github.com and patch-diff.githubusercontent.com, using your existing browser session. It does not read other websites, your browsing history, passwords, cookies or tokens.</p>
+
+<h2>Where data goes</h2>
+<div class="scroll"><table>
+<tr><th>What</th><th>Sent to</th><th>When</th></tr>
+<tr><td>Requests for the pull request's diff</td><td>GitHub</td><td>When you open the panel on a pull request</td></tr>
+<tr><td>The pull request address and diff</td><td>The PR Atlas helper on your own Mac (native messaging)</td><td>Only if you installed the helper and an analysis runs</td></tr>
+<tr><td>The diff and the code Claude chooses to read from a local cache copy of the repository, plus PR Atlas's instructions</td><td>Anthropic, via the Claude Code CLI on your Mac, under your Claude account and its terms</td><td>Only while an analysis runs, which you can set to always ask first</td></tr>
+<tr><td><code>git</code> / <code>gh</code> requests to clone the repository, load a diff or sync "Viewed" ticks</td><td>GitHub, with your own git or GitHub CLI credentials</td><td>During an analysis, or when a tick can't be synced on the page</td></tr>
+<tr><td>A comment containing the review guide</td><td>GitHub, visible to everyone who can see the pull request</td><td>Only when you click "Share with team" and confirm</td></tr>
+</table></div>
+<p>Nothing is sent to the author of PR Atlas or to any other third party. Nothing is sold, and nothing is used for advertising or profiling.</p>
+
+<h2>What is stored, and where</h2>
+<div class="scroll"><table>
+<tr><th>Where</th><th>What</th></tr>
+<tr><td>Browser extension storage</td><td>Guides per pull request version, your review progress, settings, recent run statistics. Old entries are removed automatically.</td></tr>
+<tr><td><code>~/Library/Caches/PR-Atlas/</code></td><td>Cached repository copies, per-file diffs, analysis results, a log file (helper only)</td></tr>
+<tr><td><code>~/Library/Application Support/PR-Atlas/</code></td><td>The helper and its settings file (helper only)</td></tr>
+</table></div>
+<p>All of it stays on your device and is private to your user account. To delete it, remove the extension, run the helper's uninstaller, and delete the two folders above.</p>
+
+<h2>Code safety</h2>
+<p>Pull request code is treated as untrusted. Claude runs with read-only tools (no shell, no edits, no web access), can read only the analysis folder and the pull request checkout, and is refused locations such as <code>~/.ssh</code>, <code>~/.aws</code> and Keychains. Settings and hooks committed in the pull request are never loaded, and your own working copies are never modified.</p>
+
+<h2>Your choices</h2>
+<ul>
+<li>Use the extension without the helper: it then shows only a quick outline built in your browser, and nothing goes to Anthropic.</li>
+<li>Set "When you open PR Atlas on a PR" to always ask before Claude runs.</li>
+<li>Turn off "Viewed" syncing in Settings → Reading.</li>
+</ul>
+
+<h2>Contact</h2>
+<p>Questions or concerns: open an issue at <a href="https://github.com/icevita/pr-atlas/issues">github.com/icevita/pr-atlas/issues</a>, or for anything sensitive, use GitHub's private vulnerability reporting on that repository.</p>
+</main>
+</body>
+</html>

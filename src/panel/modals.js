@@ -1,0 +1,115 @@
+// Modals: find a file, keyboard help, settings, connecting Claude Code, and asking Claude about a file.
+import { S, pinned, syncOn, ui, wrapCode } from './state.js';
+import { closeModal, copyText, fmtUsd, h, kbd, logo, median, showModal, svgIcon, toast } from './dom.js';
+import { saveCache, saveSettings } from './store.js';
+import { renderMarkdown } from './richtext.js';
+import { syncViewed } from './viewed.js';
+import { AUTO_MIN_FILES, autoMode, checkClaude, runExplain } from './claude.js';
+import { openInDiff, select } from './nav.js';
+import { renderAll, renderPanel } from './views.js';
+import { rebuild } from './main.js';
+// The helper installer. Unpacked: run it from the folder the extension was loaded from.
+// Chrome Web Store installs (their manifest gets an update_url) have no such folder, so they get
+// the one-liner, which downloads the repo to ~/PR-Atlas and runs the same installer.
+export const STORE = !!chrome.runtime.getManifest().update_url;
+const INSTALL_CMD = STORE ? 'curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh' : 'zsh host/Install-Claude-Helper.command';
+export const installWhere = STORE ? 'In Terminal, run the helper installer:' : 'In Terminal, from the PR Atlas folder (the one you loaded in Chrome), run the helper installer:';
+export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
+// Ask Claude about a file: a modal, so the flow underneath never moves
+export function openAsk(n) {
+  ui.askFor = n.path;
+  const ex = S.cache?.explain?.[n.path];
+  const job = [...S.jobs.values()].find(j => j.kind === 'explain' && j.focus === n.path);
+  const q = h('input', { class: 'pa-ask', placeholder: 'Ask a question about ' + n.name + '…', onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter' && q.value.trim()) runExplain(n, q.value.trim()); if (e.key === 'Escape') closeModal(); } });
+  showModal(h('div', { class: 'pa-settings pa-askm' },
+    h('div', { class: 'pa-askm-head' }, svgIcon('spark'), h('h3', {}, n.name), h('span', { class: 'pa-grow' }), h('button', { class: 'pa-icon', title: 'Close', onclick: closeModal }, svgIcon('close'))),
+    ex ? h('div', { class: 'pa-md' }, ex.question ? h('p', { class: 'pa-sub' }, 'Q: ' + ex.question) : '', ...renderMarkdown(ex.text, n)) : '',
+    job ? h('div', { class: 'pa-inline-job' }, h('span', { class: 'pa-dot' }), h('span', {}, job.progress || 'Thinking…')) :
+      h('div', { class: 'pa-ask-row' }, h('button', { class: 'pa-btn', onclick: () => runExplain(n) }, svgIcon('spark'), ex ? 'Explain again' : 'Explain this file'), q)));
+  if (!job) setTimeout(() => q.focus(), 30);
+}
+export function openSearch() {
+  if (!S.view) return;
+  const input = h('input', { class: 'pa-search-in', placeholder: 'Find a file…', autocomplete: 'off' });
+  const list = h('div', { class: 'pa-search-list' });
+  let items = [], cursor = 0;
+  const score = (n, q) => {
+    if (!q) return 1;
+    const p = n.path.toLowerCase(); let i = 0, s = 0, last = -2;
+    for (const c of q) { const j = p.indexOf(c, i); if (j < 0) return 0; s += (j === last + 1 ? 3 : 1) + (j >= p.lastIndexOf('/') ? 2 : 0); last = j; i = j + 1; }
+    return s;
+  };
+  const draw = () => {
+    const q = input.value.toLowerCase().replace(/\s+/g, '');
+    items = [...S.view.nodes.values()].map(n => [n, score(n, q)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || (S.view.stepOf.get(a[0].id) ?? 1e4) - (S.view.stepOf.get(b[0].id) ?? 1e4)).slice(0, 40).map(x => x[0]);
+    cursor = Math.min(cursor, Math.max(0, items.length - 1));
+    list.replaceChildren(...items.map((n, i) => h('button', { class: 'pa-search-item role-' + n.role + (i === cursor ? ' on' : ''), onclick: () => { closeModal(); select(n.id); } },
+      h('i'), h('b', {}, n.name), h('span', {}, n.dir), h('em', {}, S.view.stepOf.has(n.id) ? '#' + (S.view.stepOf.get(n.id) + 1) : ''))));
+    list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  input.addEventListener('input', () => { cursor = 0; draw(); });
+  input.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'ArrowDown') { cursor = Math.min(items.length - 1, cursor + 1); draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { cursor = Math.max(0, cursor - 1); draw(); e.preventDefault(); }
+    else if (e.key === 'Enter' && items[cursor]) { const id = items[cursor].id; closeModal(); if (e.metaKey || e.ctrlKey) openInDiff(id); else select(id); }
+    else if (e.key === 'Escape') closeModal();
+  });
+  showModal(h('div', { class: 'pa-search' }, input, list, h('div', { class: 'pa-search-foot' }, kbd('↑↓'), ' move ', kbd('↵'), ' select ', kbd('⌘↵'), ' open diff ', kbd('Esc'), ' close')));
+  draw(); input.focus();
+}
+export function openHelp() {
+  const rows = [
+    ['Review', [['Space', 'Start or continue; on a file: mark reviewed and go to the next'], ['J / K', 'Next / previous file'], ['N / P', 'Next / previous idea'], ['1 – 9', 'Show code spot 1–9 of the current file'], ['Enter', 'Show the current file in GitHub'], ['Esc', 'Back to all ideas'], ['E', 'Ask Claude about the current file'], ['/', 'Find a file']]],
+    ['With GitHub', [['Scroll', 'The panel follows the file you are reading in the diff'], ['Click', 'A file or a code spot scrolls GitHub to those exact lines'], ['⌥⇧A', 'Open or close PR Atlas on this tab'], ['⌥⇧J / ⌥⇧K', 'Next / previous file, even with the panel in the background']]],
+    ['Full screen', [['⤢', 'The expand button in the header opens the big view over the page'], ['Esc', 'Back to the side panel'], ['M', 'Map of the current idea (side panel)'], ['C', 'Run Claude again']]]
+  ];
+  showModal(h('div', { class: 'pa-help' }, h('h3', {}, 'Keyboard & mouse'),
+    h('div', { class: 'pa-help-grid' }, ...rows.map(([title, items]) => h('div', {}, h('h4', {}, title), ...items.map(([k, d]) => h('div', { class: 'pa-help-row' }, h('span', { class: 'keys' }, ...k.split(/\s+/).map(x => /^[\/|]$/.test(x) ? h('span', {}, x) : kbd(x))), h('span', {}, d)))))),
+    h('p', { class: 'pa-sub' }, 'Change the ⌥⇧ shortcuts at chrome://extensions/shortcuts.')));
+}
+export function openSettings() {
+  const sel = (key, opts) => {
+    const s = h('select', { onchange: () => { S.settings[key] = s.value; saveSettings(); } }, ...opts.map(([v, l]) => h('option', { value: v, selected: S.settings[key] === v }, l)));
+    return s;
+  };
+  const st = S.claude;
+  const status = st.status === 'ok' ? h('div', { class: 'pa-ok' }, '● Connected to Claude Code ' + (st.version || '')) :
+    st.status === 'checking' ? h('div', {}, 'Checking…') :
+      h('div', { class: 'pa-bad' }, '● ' + friendlyError(st.error), h('button', { class: 'pa-btn ghost', onclick: () => openSetup(st.error) }, 'How to connect'));
+  showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Settings'),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Claude connection'), status, h('button', { class: 'pa-btn ghost', onclick: () => { checkClaude(true).then(openSettings); } }, 'Re-check')),
+    h('div', { class: 'pa-field' }, h('label', {}, 'When you open PR Atlas on a PR'),
+      (() => { const s = h('select', { onchange: () => { S.settings.autoRun = s.value; saveSettings(); } },
+        ...[['always', 'Analyze it right away'], ['large', 'Analyze PRs with ' + AUTO_MIN_FILES + '+ files, ask for smaller ones'], ['ask', 'Ask me first']].map(([v, l]) => h('option', { value: v, selected: autoMode() === v }, l))); return s; })(),
+      h('p', { class: 'pa-sub' }, 'Claude never runs just because you visit a PR, only when the panel is open on it. Each version of a PR is analyzed once and saved, so reopening is free.'),
+      costHistory()),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Reading'),
+      h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: pinned(), onchange: e => { S.settings.pinHead = e.target.checked; saveSettings(); renderPanel(); } }), 'Keep the idea’s title and summary on top while scrolling'),
+      h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: wrapCode(), onchange: e => { S.settings.wrap = e.target.checked; saveSettings(); renderPanel(); } }), 'Wrap long code lines in full screen'),
+      h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: syncOn(), onchange: e => { S.settings.syncViewed = e.target.checked; saveSettings(); if (e.target.checked) syncViewed(); } }), 'Sync ✓ with GitHub’s “Viewed” checkbox (both ways)')),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Model'), sel('model', [['', 'Claude Code default'], ['opus', 'Opus (deepest)'], ['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)']])),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Effort'), sel('effort', [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])),
+    h('div', { class: 'pa-field' }, h('label', {}, 'Saved results'), h('button', { class: 'pa-btn ghost', onclick: () => { S.cache = { diffKey: S.model.key, flow: {}, seq: {}, explain: {} }; S.atlas = null; saveCache(); rebuild(); renderAll(); closeModal(); toast('Cleared Claude results for this PR'); } }, 'Clear Claude results for this PR'))));
+}
+function costHistory() {
+  const runs = (S.runs || []).filter(r => r.usd != null);
+  if (!runs.length) return '';
+  const last30 = runs.filter(r => Date.now() - r.at < 30 * 864e5), sum = last30.reduce((a, r) => a + r.usd, 0);
+  return h('p', { class: 'pa-sub' }, 'Last 30 days: ' + last30.length + ' analys' + (last30.length === 1 ? 'is' : 'es') + ', ' + fmtUsd(sum) + ' at API prices (median ' + fmtUsd(median(last30.map(r => r.usd))) + '). On a Claude subscription this counts toward your usage limits instead of being billed.');
+}
+export function friendlyError(e) {
+  if (!e || e === 'not-installed') return 'Claude helper is not installed yet';
+  return e;
+}
+export function openSetup(err) {
+  showModal(h('div', { class: 'pa-settings pa-setup' },
+    h('div', { class: 'pa-setup-head' }, logo(34), h('div', {}, h('h3', {}, 'Connect Claude Code'), h('p', { class: 'pa-sub' }, friendlyError(err)))),
+    h('ol', {},
+      h('li', {}, 'Make sure Claude Code is installed and signed in: run ', h('code', {}, 'claude'), ' once in Terminal.'),
+      h('li', {}, installWhere, installCmd()),
+      h('li', {}, 'Come back here and press ', h('b', {}, 'Check again'), '.')),
+    h('div', { class: 'pa-setup-foot' },
+      h('button', { class: 'pa-btn primary', onclick: async () => { const r = await checkClaude(true); if (r.status === 'ok') { closeModal(); toast('Claude Code connected ' + (r.version || '')); renderPanel(); } else openSetup(r.error); } }, 'Check again'),
+      h('button', { class: 'pa-btn ghost', onclick: closeModal }, 'Later'))));
+}

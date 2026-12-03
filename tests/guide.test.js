@@ -1,0 +1,68 @@
+// The review guide the panel walks: Guide.build (src/guide.js)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const SRC = process.env.PA_SRC || path.join(__dirname, '..', 'src');
+const A = require(path.join(SRC, 'analyzer.js'));
+const Guide = require(path.join(SRC, 'guide.js'));
+
+const added = (p, lines) => `diff --git a/${p} b/${p}\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/${p}\n@@ -0,0 +1,${lines.length} @@\n` + lines.map(l => '+' + l).join('\n') + '\n';
+const edit = (p, at) => `diff --git a/${p} b/${p}\nindex 1..2 100644\n--- a/${p}\n+++ b/${p}\n@@ -${at},3 +${at},4 @@\n ctx\n+added line\n ctx\n ctx\n`;
+const diff = added('src/api.ts', ["import { save } from './store';", 'export const handle = () => save();']) +
+  added('src/store.ts', ['export function save() { return 1; }', 'export const other = 2;']) +
+  edit('src/util.ts', 40) + edit('README.md', 1) + edit('package-lock.json', 1);
+const model = A.analyze({ diff });
+const ids = v => [...v.chapters.flatMap(c => c.members)].flatMap(id => v.groups.has(id) ? v.groups.get(id).members : [id]);
+
+test('quick outline: every file is placed exactly once, supporting files go to Skim', () => {
+  const v = Guide.build(model, null);
+  assert.equal(v.source, 'static');
+  assert.deepEqual(ids(v).map(id => v.nodes.get(id).path).sort(), model.files.map(f => f.path).sort());
+  const skim = v.chapters.find(c => c.skim);
+  assert.ok(skim, 'has a Skim chapter');
+  const skimmed = skim.members.flatMap(g => v.groups.get(g).members.map(id => v.nodes.get(id).path));
+  assert.ok(skimmed.includes('README.md') && skimmed.includes('package-lock.json'));
+  assert.equal(v.order.length, v.stepOf.size);
+});
+
+test('Claude guide: ideas, spots kept inside the changed lines, also-files, risks, the rest in "Other changes"', () => {
+  const atlas = {
+    summary: 'Adds an API that saves.',
+    ideas: [{ id: 'save', title: 'Save through the API', what: 'w', files: [
+      { path: 'src/api.ts', summary: 'entry', check: 'c', spots: [{ line: 2, end: 9, note: 'calls save' }, { line: 2, note: 'duplicate' }] },
+      { path: './src/store.ts', spots: [{ line: 300, note: 'far away' }] }], also: ['src/util.ts', { path: 'nope.ts' }] }],
+    skim: [{ title: 'Docs', paths: ['README.md'] }],
+    risks: [{ path: 'src/store.ts', line: 1, note: 'r', severity: 'high' }],
+    edges: [{ from: 'src/api.ts', to: 'src/store.ts', label: 'save()', why: 'stores it' }]
+  };
+  const v = Guide.build(model, atlas);
+  assert.equal(v.source, 'claude');
+  assert.equal(v.ideas.length, 1);
+  const idea = v.ideas[0], node = p => v.byPath.get(p);
+  assert.deepEqual(idea.members.map(id => v.nodes.get(id).path), ['src/api.ts', 'src/store.ts', 'src/util.ts']);
+  assert.equal(idea.main, 2);
+  assert.deepEqual(node('src/api.ts').spots.map(s => [s.line, s.end]), [[2, 2]]); // clamped to the hunk, duplicates dropped
+  assert.deepEqual(node('src/store.ts').spots.map(s => s.line), [1]);              // moved into the nearest hunk
+  assert.ok(node('src/util.ts').quick);
+  assert.deepEqual(node('src/store.ts').risks, [{ line: 1, note: 'r', high: true }]);
+  const groups = [...v.groups.values()].map(g => [g.title, g.members.map(id => v.nodes.get(id).path)]);
+  assert.deepEqual(groups, [['Docs', ['README.md']], ['Other changes', ['package-lock.json']]]);
+  const e = v.edges.find(x => x.from === node('src/api.ts').id && x.to === node('src/store.ts').id);
+  assert.equal(e.short, 'save()'); assert.equal(e.why, 'stores it');
+});
+
+test('defaultSpot and snapSpot on a deleted file use old line numbers', () => {
+  const d = 'diff --git a/gone.js b/gone.js\ndeleted file mode 100644\nindex 1..0\n--- a/gone.js\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n-b\n-c\n';
+  const v = Guide.build(A.analyze({ diff: d }), null), n = v.byPath.get('gone.js');
+  assert.equal(Guide.sideOf(n), 'L');
+  assert.deepEqual(Guide.defaultSpot(n), { line: 1, end: 3 });
+  assert.deepEqual(Guide.snapSpot(n, 2, 50), { line: 2, end: 3 });
+});
+
+test('labels: files that share a name get the folder that tells them apart', () => {
+  const l = Guide.labels(['examples/counter/lib/main.dart', 'examples/todos/lib/main.dart', 'lib/src/main.dart', 'a/b.ts', 'c/b.ts', 'solo.ts']);
+  assert.deepEqual(Object.fromEntries(l), { 'examples/counter/lib/main.dart': 'counter/…/main.dart', 'examples/todos/lib/main.dart': 'todos/…/main.dart',
+    'lib/src/main.dart': 'src/main.dart', 'a/b.ts': 'a/b.ts', 'c/b.ts': 'c/b.ts', 'solo.ts': 'solo.ts' });
+  const v = Guide.build(model, null);
+  assert.equal(v.byPath.get('src/api.ts').label, 'api.ts');
+});

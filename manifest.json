@@ -1,0 +1,79 @@
+{
+  "manifest_version": 3,
+  "name": "PR Atlas",
+  "version": "3.10.4",
+  "description": "Review a GitHub pull request by its main ideas: your local Claude Code finds them and walks you through the code behind each one.",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwA3SqCiiEbc0wAVPEFqjUZt8dCLsgtQwaIGr56HJSgE7OwB5+C56sPHgbux3DObMoKDCjSAe2tFDNrfdfDZ0XHg349wBgz4TK7uQkRu0MXG1Ur04y3dvEKhUehZp+k1PCA9HEZO98YbnYfnSmvJQBhuIt0HpPAEGKR0kVlKbKwTIOyMeM+ZbpbZQwvWe6AneW3EybBJ5OoWdtY1mUxSOHI2TT3hCT0oujIa+lC5efovvHS5Tb66e8AwaUcrDW0GU/pqsqUxhwbVr0yTR5XqBSyB2xQIo8tLxJy0F9uP+iAY605J1as29T3GR9SvM3vdMesK1WWk5OEYcu3/nklKnAQIDAQAB",
+  "permissions": [
+    "storage",
+    "nativeMessaging",
+    "sidePanel",
+    "scripting",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://github.com/*",
+    "https://patch-diff.githubusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "PR Atlas",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://github.com/*"
+      ],
+      "js": [
+        "src/github.js",
+        "src/page.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/panel.html"
+      ],
+      "matches": [
+        "https://github.com/*"
+      ]
+    }
+  ],
+  "commands": {
+    "next-file": {
+      "suggested_key": {
+        "default": "Alt+Shift+J"
+      },
+      "description": "Next file in reading order"
+    },
+    "prev-file": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Previous file in reading order"
+    },
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      }
+    }
+  }
+}

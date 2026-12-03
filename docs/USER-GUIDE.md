@@ -1,0 +1,133 @@
+# PR Atlas user guide
+
+Review a GitHub pull request by its **main ideas**, not file by file. Your **local Claude Code** (your Claude subscription) reads the PR and splits it into the few ideas that matter. Each idea gets its files in the order the code runs, what each file does for that idea, what to check, and the exact lines to look at. Clicking a spot scrolls GitHub's own diff there, so you comment and approve in GitHub as usual. Everything mechanical (renames, the same edit repeated, generated files, lockfiles) is grouped into a short **Skim** list. This works for small PRs and for the 300-file ones.
+
+## Install (about 2 minutes)
+
+### 1. Load the extension
+1. Open `chrome://extensions` and switch on **Developer mode** (top right).
+2. Click **Load unpacked** and pick the PR Atlas folder (the one containing `manifest.json`).
+3. Optional: pin PR Atlas to the toolbar.
+
+The extension ID is always `adabhbfbnhdnkkmcniocbgdapnmbigkh`. It is fixed by the key in `manifest.json`, so moving the folder doesn't break the Claude connection.
+
+### 2. Connect Claude (optional, needed for the ✦ features)
+Requirements: [Claude Code](https://claude.com/claude-code) installed and signed in with your Claude account (run `claude` once in Terminal). The GitHub CLI `gh` is optional but recommended for private repos.
+
+In Terminal:
+```bash
+zsh "/path/to/pr-atlas/host/Install-Claude-Helper.command"
+```
+(Double-clicking the file also works. If macOS blocks it, right-click it, choose **Open**, or use the Terminal command above.)
+
+Installed PR Atlas from the Chrome Web Store? There is no local folder, so run this instead. It downloads PR Atlas to `~/PR-Atlas` and runs the same installer, and the panel shows the same command:
+```bash
+curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
+```
+
+The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it whenever you update the extension.
+
+To remove it, run `host/Uninstall-Claude-Helper.command`.
+
+## Use
+
+Open any PR on github.com and click the PR Atlas toolbar icon (or press **⌥⇧A**). A **thin side panel** opens on the right for that tab only (other tabs stay clean). Click the icon again to close it.
+
+**After updating the extension, reload the extension in `chrome://extensions` and then reload your open GitHub tabs once.** (If you forget, full screen now tells you instead of closing the panel.)
+
+The panel follows the way people review:
+
+1. **Orient.** A short summary of what the PR does (about three lines, **Read more** for the rest), the one or two risks Claude rates high ("Watch out"), and the plan in one line: how many ideas, how many files to read closely, how many to glance at, how many to skim.
+2. **Start or continue.** One button (or `Space`) opens the first unreviewed step. Your place and your ✓ marks are saved per PR version, so closing the panel or the tab loses nothing.
+3. **Walk one idea at a time.** Each idea opens with its title and one sentence; **Why and details** shows why it matters and the concrete changes. Below, one line per file in the order the code runs: its name and a short label of its job. Only the file you are on opens up, with what it does, what to **check** (copy it as a review comment with one click) and the **code spots**. Files with **risks** flagged by Claude show an amber ⚠ count; click it to read them (high risks are shown right away). Clicking a file or a spot scrolls GitHub's own diff to those exact lines and highlights them. **Reviewed · Next** (`Space`) checks the file off and moves on. `N`/`P` jump between ideas.
+4. **Skim the rest.** Mechanical or low-risk files (renames, the same edit repeated, generated files, lockfiles) are grouped; mark a whole group reviewed at once.
+
+- **Every idea has a number and a color**, the same on the idea cards, the idea header, the "Continue" button, the In GitHub bar and the map, so "idea 4" is always recognizable. Numbers stay visible once an idea is reviewed (a small ✓ marks it done).
+- **The panel follows GitHub.** Scroll the diff and the panel moves to the file you are reading; that step gets an "in GitHub" tag. If the file belongs to another idea, a "Now on screen in GitHub" bar shows the file and its idea (number, color, title); **Open step** takes you there.
+- **✓ is GitHub's "Viewed".** Ticking a file in PR Atlas ticks GitHub's own Viewed checkbox (GitHub then collapses it, as usual), and ticking Viewed on the page ticks it in PR Atlas. Files GitHub hasn't rendered yet, and whole skim groups, go through the GitHub CLI instead. When the panel opens it compares with GitHub: anything changed on GitHub since you last looked wins, anything changed here gets sent. The first time on a PR, ticks from both sides are kept. Jumping to a file you marked reviewed opens it again. Viewed is private to you on GitHub. Settings → Reading turns syncing off. The CLI part needs `gh auth login`; without it only files on the page sync.
+- **Faster clicks on big PRs.** While you read a step, PR Atlas asks GitHub to load the next files' diffs ("Load diff", the next batch of files), so jumping there doesn't wait. Jumps also stay on target when GitHub collapses or loads a file above them right after.
+- **The idea stays on top.** While you scroll an idea's steps, its number, title and summary stay pinned at the top (click the summary to read all of it). The pin button in the idea header, or Settings → Reading, turns that off.
+- **Claude runs only when the panel is open on a PR**, never because you visited one. Settings → "When you open PR Atlas on a PR": analyze right away (default), analyze PRs with 10+ files and ask for smaller ones, or always ask. The "ask" card shows what a run will likely take, based on your past runs. It usually takes 1 to 5 minutes, longer for huge PRs. It keeps running if you close the panel, and each PR version is analyzed once and saved, so reopening is free.
+- **Cost**: the line at the bottom of the overview shows when Claude ran, how long it took and its cost at API prices (hover for tokens and model). On a Claude subscription that counts toward your usage limits instead of being billed. Settings shows your last 30 days.
+- **Short notes by design**: Claude works to hard word limits, and any note that still runs long is shortened by a quick second pass with a small model (set `"tighten": false` in the config to turn it off). PRs analyzed with an older prompt say so and offer a re-run.
+- **⤢ (full screen)** opens the same review over the GitHub page: ideas on the left, the current idea in the middle with the code of every spot shown inline (syntax colors, long lines wrap, **Show more lines** for more context, copy button on hover; the wrap button switches to sideways scrolling), and a map on the right. It reuses the diff the side panel already loaded, so it opens instantly and can never disagree with the panel about new commits. It opens on the step you were on. Clicking **Open in GitHub** on a spot jumps there and brings the side panel back. `Esc` also returns to the side panel. The side panel only closes once the big view is actually on screen.
+- **New commits** never trigger a silent re-run. The guide stays on screen with a bar saying how many files changed since it was made; those files are marked "changed" and unticked (like GitHub's "Viewed"), and every other tick is kept. **Update** gives Claude the previous guide plus only the changed and new files, so it is faster and cheaper than a full run and the ideas stay where they were. **Re-run** still starts from scratch.
+- **Share with team** (bottom of the overview) posts one comment on the PR through your GitHub CLI (`gh`), after you confirm. Everyone who can see the PR gets a short readable summary (ideas, files to read, what to check); the full guide is hidden inside the comment. When a teammate with PR Atlas opens the panel on that PR, the guide loads from the comment instantly, with no Claude run and no cost. If the PR moved on since, they get "Open their guide" (then **Update**) or "Analyze from scratch". Sharing again updates your same comment instead of adding a new one. Review ticks always stay personal. Needs `gh auth login` once.
+- **Map** (`M`): the files of the current idea and what calls what. **Data flow / Sequence**: diagrams Claude draws on demand (links at the bottom of the overview).
+
+### Keyboard (side panel)
+| Key | Action |
+|---|---|
+| `Space` | Start or continue (overview). On a file: mark reviewed, go to the next |
+| `J` / `K` | Next / previous file |
+| `N` / `P` | Next / previous idea |
+| `1`–`9` | Show code spot 1–9 of the current file in GitHub |
+| `Enter` | Show the current file in GitHub |
+| `Esc` | Back to all ideas (full screen: back to the side panel) |
+| `E` | ✦ Ask Claude about the current file |
+| `C` | ✦ Run Claude again |
+| `/` | Find a file |
+| `M` | Map of the current idea |
+| `?` | All shortcuts |
+| `⌥⇧A` | Open or close PR Atlas on this tab |
+| `⌥⇧J` / `⌥⇧K` | Next / previous file from anywhere. Change these at `chrome://extensions/shortcuts` |
+
+## How it works
+
+**Quick outline (no AI, under a second).** The extension downloads `<PR>.diff` with your GitHub session, parses imports and calls across the changed files (JS/TS, Python, Go, Java/Kotlin, C#, Ruby, Rust, PHP, Dart, C/C++), and detects mechanical changes: the same edit in many files, the same rename, pure moves, generated files and lockfiles. This is only a stand-in until Claude answers, and it becomes Claude's cheat sheet.
+
+**Main ideas (✦ Claude).** The helper makes a blobless clone of the repo in `~/Library/Caches/PR-Atlas` (first time only), checks out the PR head in a separate worktree, and runs `claude -p` there with **read-only tools only** (Read, Grep, Glob: no shell, no edits, no web, no MCP). Claude gets a one-line digest of every changed file plus the mechanical groups, and one small diff file per changed file. That lets it open only the diffs and code that matter, even in huge PRs. It returns a fixed JSON structure: summary, 1 to 7 ideas (each with its files in flow order, what to check, code spots), skim groups and risks. The helper checks that every changed file appears exactly once and puts anything missing into Skim. The run happens in a background process, so it survives closing the panel. Results are cached per PR revision, in the browser and on disk.
+
+Your repositories are never modified: everything happens in the cache folder. `ANTHROPIC_API_KEY` is removed from the helper's environment so your Claude subscription is used, not API billing. Set `"use_subscription": false` in the config to change that.
+
+### Config (`~/Library/Application Support/PR-Atlas/config.json`)
+```json
+{
+  "use_subscription": true,
+  "repos": { "my-org/my-repo": "/Users/me/code/my-repo" },
+  "claude_path": "/custom/path/to/claude",
+  "tighten": true,
+  "tighten_model": "haiku"
+}
+```
+`tighten` / `tighten_model` control the quick pass that shortens notes over their word limit. `repos` lets the helper reuse an existing local clone instead of cloning again. It only adds a worktree and fetches the PR ref, and never touches your working copy.
+
+## Safety
+Claude reads code that someone else wrote, so the helper treats the PR as untrusted:
+- Claude runs in restricted mode (or, on older Claude Code, with only your own user settings): a `.claude/settings.json`, hooks or `env` committed in the PR are never loaded, and hooks are off. If your Claude Code is too old for either, Claude works from the diff only and the panel says so.
+- Claude may read only the run folder and the PR's checkout. Reads of `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support are refused. It has no shell, no edits and no web access.
+- Checkouts are made without symlinks (a committed link can't point at your files), without Git LFS or other filters, and without repository hooks. Checkouts made by older helpers are rebuilt automatically.
+- Claude's answer is rebuilt from known fields only, so nothing extra can ride along into a shared comment.
+- **Shared guides** are read only from the repository's team (owner, members, collaborators). A guide shared by the PR's own author is never used silently: you choose "Use their guide" or "Analyze it myself". File names in the comment are escaped so they can't add lines such as bot commands.
+- The cache (code, diffs, results) is private to your user account.
+
+## Tests
+`sh tests/run.sh` from this folder runs the analyzer, highlighter and helper tests (Node and Python, no network).
+
+## Troubleshooting
+- **"Claude helper is not installed"**: run the installer, then reload the GitHub tab.
+- **"Update the Claude helper"** (when sharing or updating): Chrome is still using an older copy of the helper. Run the installer once; from then on the helper is used straight from this folder and updates with the extension.
+- **"Reload the GitHub tab once, then try full screen again"**: the tab was open before the extension was (re)loaded and Chrome blocked the fix-up. Press ⌘R on the GitHub tab.
+- **"Could not load this PR / GitHub answered 503"**: GitHub's `.diff` page timed out or was overloaded (it happens on busy moments and on big PRs). PR Atlas retries both of GitHub's diff addresses, then loads the diff through the GitHub CLI (`gh`, via the helper), which uses GitHub's API instead of the web page. GitHub's API leaves out the diff of very large files; those files say so, and they never count as "changed by new commits". If that fails too, it tries again by itself every 20 seconds while the panel is visible, or press **Try again now**. For the fallback, `gh auth login` must have been run once.
+- **"Claude Code CLI not found"**: install Claude Code, run `claude` once, then re-run the installer so it picks up the new PATH.
+- **Authentication errors**: run `claude` in Terminal and sign in with your Claude account.
+- **Private repo clone fails**: run `gh auth login`, or make sure `git clone https://github.com/<org>/<repo>` works in Terminal. If the clone fails, Claude still runs, but only from the diff.
+- **Logs**: `~/Library/Caches/PR-Atlas/host.log`. Self-test: `~/Library/Application\ Support/PR-Atlas/pr-atlas-host --self-test`.
+
+## Files
+```
+manifest.json          MV3 manifest (fixed extension key)
+src/content.js         on PR pages: full screen, keyboard commands, page side of steps
+src/page.js            finds files/lines in GitHub's diff, jumps, Viewed checkboxes
+src/github.js          PR detection, diff download, file anchors
+src/background.js      shortcuts, diff fetching, bridge to the native helper
+src/analyzer.js        diff parsing, import/call analysis, chapters, reading order
+src/analyzer-worker.js runs the analyzer off the UI thread
+src/guide.js           turns the analysis or Claude's guide into ideas and steps
+src/layout.js, graph.js  the map (layered layout, SVG pan/zoom, edge labels)
+src/highlight.js       small syntax highlighter
+src/panel.html, panel/ side panel and full-screen UI (ES modules + panel.css)
+host/pr_atlas_host.py  native-messaging helper that runs Claude Code
+host/*.command         macOS install / uninstall
+tests/                 analyzer, guide, storage, highlighter and helper tests (sh tests/run.sh)
+```
