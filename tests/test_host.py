@@ -187,6 +187,9 @@ class FakeProc:
     def wait(self):
         return 0
 
+    def kill(self):
+        self.killed = True
+
 
 class ClaudeRun(unittest.TestCase):
     def setUp(self):
@@ -252,6 +255,7 @@ class OtherAgents(unittest.TestCase):
         self.progress = []
         h.progress = lambda job, text: self.progress.append(text)
         h._file_index = ["src/a.js"]
+        h.codex_signed_in = lambda *a: True
         self.calls = []
         self.events = []
 
@@ -264,6 +268,26 @@ class OtherAgents(unittest.TestCase):
         self.events = events
         data = self.h.run_agent("atlas", dict(PAYLOAD, agent=agent, **extra), "j")
         return data, self.calls[-1][0], self.calls[-1][1]
+
+    def test_codex_not_signed_in_stops_before_running(self):
+        self.h.codex_signed_in = lambda *a: False
+        with self.assertRaises(RuntimeError) as e:
+            self.run_agent("codex", self.codex_ok())
+        self.assertIn("not signed in", str(e.exception))
+        self.assertIn("codex", str(e.exception))
+        self.assertFalse(any("exec" in c[0] for c in self.calls))
+
+    def test_codex_gives_up_when_offline(self):
+        self.h.CODEX_OFFLINE_LIMIT = -1
+        ev = [{"type": "thread.started", "thread_id": "t"}, {"type": "error", "message": "Reconnecting... waiting for network (Connection failed)"}]
+        with self.assertRaises(RuntimeError) as e:
+            self.run_agent("codex", ev)
+        self.assertIn("cannot reach OpenAI", str(e.exception))
+
+    def test_first_error_line_of_stderr(self):
+        err = "WARNING: proceeding\n2026-12-03T17:37:35Z ERROR codex_api: x\nError: No authentication information found.\n\nTo authenticate, ..."
+        self.assertEqual(self.h.first_error(err), "Error: No authentication information found.")
+        self.assertIn("/login", str(self.h.agent_failure("copilot", None, err)))
 
     def codex_ok(self):
         return [{"type": "thread.started", "thread_id": "t"},

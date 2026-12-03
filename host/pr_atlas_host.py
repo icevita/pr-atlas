@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.12.0"
+VERSION = "3.12.1"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 if sys.platform == "darwin":
@@ -111,7 +111,7 @@ def which(name, env):
 
 
 def run(cmd, cwd=None, env=None, timeout=300, check=True):
-    p = subprocess.run(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+    p = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
     if check and p.returncode != 0:
         raise RuntimeError((p.stderr or p.stdout or "").strip()[-600:] or ("%s failed" % cmd[0]))
     return p.stdout
@@ -721,7 +721,7 @@ def pr_diff(payload):
     if not gh:
         raise RuntimeError("GitHub could not produce the diff, and the GitHub CLI (gh) is not installed to fetch it another way.")
     p = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.diff", "repos/%s/%s/pulls/%d" % (owner, repo, number)],
-                       env=env, capture_output=True, text=True, timeout=180)
+                       env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180)
     if p.returncode == 0 and p.stdout.startswith("diff --git"):
         return {"diff": p.stdout, "via": "gh-diff"}
     log("gh diff failed, rebuilding from files", (p.stderr or "")[-200:])
@@ -1275,7 +1275,17 @@ def agent_failure(agent, text, err):
         hint = AGENT_LOGIN[agent]
     elif "limit" in low or "quota" in low or "429" in low:
         hint = AGENT_LIMIT[agent]
-    return RuntimeError(((str(text) if text else "") or err or ("%s exited without a result." % AGENT_NAMES[agent]))[:400] + hint)
+    return RuntimeError(((str(text) if text else "") or first_error(err) or ("%s exited without a result." % AGENT_NAMES[agent]))[:400] + hint)
+
+
+def first_error(err):
+    """The line of a CLI's stderr that says what went wrong (skips warnings and timestamped log lines)."""
+    lines = [l.strip() for l in str(err or "").splitlines() if l.strip()]
+    lines = [l for l in lines if not l.upper().startswith("WARNING") and not re.match(r"^\d{4}-\d\d-\d\dT", l)] or lines
+    for l in lines:
+        if re.match(r"^(error|fatal)\b", l, re.I):
+            return l
+    return lines[0] if lines else ""
 
 
 def stream_lines(cmd, cwd, env, stdin_text, timeout, on_event):
@@ -1307,11 +1317,14 @@ def stream_lines(cmd, cwd, env, stdin_text, timeout, on_event):
                 continue
             if isinstance(ev, dict):
                 on_event(ev)
+    except BaseException:
+        proc.kill()  # on_event gave up (e.g. no network): stop the CLI too
+        raise
     finally:
         killer.cancel()
     proc.wait()
     t.join(2)
-    return "".join(err_tail).strip()[-500:], proc.returncode
+    return "".join(err_tail).strip()[-3000:], proc.returncode
 
 
 def progress_snippet(job, kind, text):
@@ -1400,8 +1413,10 @@ def run_codex(codex, prompt, cwd, read_dirs, model, effort, env, job, kind="atla
     for k in ("OPENAI_API_KEY",):
         if cfg.get("use_subscription", True):
             env.pop(k, None)
+    if not env.get("OPENAI_API_KEY") and not env.get("CODEX_API_KEY") and not codex_signed_in(codex, env, cwd):
+        raise RuntimeError("Codex is not signed in." + AGENT_LOGIN["codex"])
     root = Path(str(cwd)).resolve()
-    st = {"text": "", "failed": None, "lasterr": "", "in": 0, "out": 0, "turns": 0}
+    st = {"text": "", "failed": None, "lasterr": "", "in": 0, "out": 0, "turns": 0, "offline": None}
     def on_event(ev):
         t = ev.get("type")
         if t == "thread.started":
@@ -1424,7 +1439,15 @@ def run_codex(codex, prompt, cwd, read_dirs, model, effort, env, job, kind="atla
         elif t == "turn.failed":
             st["failed"] = str(((ev.get("error") or {}).get("message")) or "Codex failed.")
         elif t == "error":
-            st["lasterr"] = str(ev.get("message") or "")  # may be a passing "Reconnecting…": only fatal with no answer
+            st["lasterr"] = msg = str(ev.get("message") or "")  # may be a passing "Reconnecting…": only fatal with no answer
+            if msg:
+                progress(job, "Codex: " + msg[:100])
+            if "waiting for network" in msg.lower():
+                st["offline"] = st["offline"] or time.time()
+                if time.time() - st["offline"] > CODEX_OFFLINE_LIMIT:
+                    raise RuntimeError("Codex cannot reach OpenAI (" + msg[:160] + "). Check your network or VPN, then try again.")
+            else:
+                st["offline"] = None
     try:
         err, code = stream_lines(cmd, cwd, env, prompt, timeout, on_event)
         try:
@@ -1439,6 +1462,18 @@ def run_codex(codex, prompt, cwd, read_dirs, model, effort, env, job, kind="atla
     if st["failed"] or not text:
         raise agent_failure("codex", st["failed"] or st["lasterr"], err)
     return text, {"usd": None, "turns": st["turns"], "in": st["in"], "out": st["out"], "model": model or ""}
+
+
+def codex_signed_in(codex, env, cwd):
+    """`codex login status` is offline and instant; without this check an unsigned Codex just keeps reconnecting."""
+    try:
+        r = subprocess.run([codex, "login", "status"], env=env, cwd=str(cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        return not (r.returncode != 0 and "not logged in" in (r.stdout + r.stderr).lower())
+    except (OSError, subprocess.SubprocessError):
+        return True  # can't tell: let the run itself report
+
+
+CODEX_OFFLINE_LIMIT = 90  # seconds of "waiting for network" before giving up
 
 
 # ---- GitHub Copilot CLI
@@ -1566,7 +1601,7 @@ def fetch_bytes(url, limit, timeout):
     curl = shutil.which("curl") or ("/usr/bin/curl" if os.path.exists("/usr/bin/curl") else None)
     if curl:  # curl uses the system certificates on every Mac; Python's own store may be empty
         p = subprocess.run([curl, "-fsSL", "--max-time", str(timeout), "--max-filesize", str(limit), url],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout + 15)
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout + 15)
         if p.returncode != 0:
             raise RuntimeError("Download from GitHub failed: " + (p.stderr.decode("utf-8", "replace").strip()[-200:] or "curl exit %d" % p.returncode))
         data = p.stdout
