@@ -76,7 +76,7 @@ It downloads PR Atlas to `~/PR-Atlas` and connects it to Claude Code. It ends wi
 
 **5. Try it.** Open any pull request on github.com and press **⌥⇧A** (or click the PR Atlas icon).
 
-To update later, run the step 3 command again, then press reload ↻ on PR Atlas in `chrome://extensions`.
+**Updates are one click.** When a new version is on GitHub, the settings gear in the panel gets a dot and Settings shows **Update to X.Y.Z**. PR Atlas downloads it, keeps a backup and restarts itself. (Running the step 3 command again also updates.)
 
 **Installed from the Chrome Web Store?** Do steps 1 to 3 only. The store version has no helper inside, and the command installs it.
 
