@@ -1,0 +1,64 @@
+# Keeps the Chrome Web Store in step with main.
+# When manifest.json on main has a newer version than the store (published or in review),
+# this uploads the extension and submits it for review; it goes live once Google approves it.
+# If an older version is still in review, it waits and tries again on the next daily run.
+#
+# One-time setup (see .github/STORE-AUTOMATION.md), then set these repository variables:
+#   CWS_PUBLISHER_ID   Publisher ID from the Chrome Web Store dashboard
+#   CWS_WIF_PROVIDER   projects/<number>/locations/global/workloadIdentityPools/github/providers/pr-atlas
+#   CWS_SERVICE_ACCOUNT  cws-publisher@<project>.iam.gserviceaccount.com
+# No secrets: GitHub proves to Google that the run comes from this repo's main branch.
+name: Chrome Web Store
+
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  schedule:
+    - cron: '17 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+env:
+  ITEM_ID: dkhjlcnkihdmphcanbipoomphadcpilc
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.repository == 'icevita/pr-atlas'
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "${{ vars.CWS_PUBLISHER_ID }}" ] || [ -z "${{ vars.CWS_WIF_PROVIDER }}" ] || [ -z "${{ vars.CWS_SERVICE_ACCOUNT }}" ]; then
+            echo "::notice::Store upload is not set up yet (see .github/STORE-AUTOMATION.md). Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+
+      - uses: google-github-actions/auth@v2
+        if: steps.setup.outputs.ready == 'true'
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+
+      - name: Upload and submit if main is newer
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          PUB: ${{ vars.CWS_PUBLISHER_ID }}
+        run: python3 -I .github/scripts/cws-sync.py

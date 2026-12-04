@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PR Atlas live demo: try it on a sample pull request</title>
+<meta name="description" content="Click through PR Atlas on a sample pull request, right in your browser. No install, no sign-in.">
+<link rel="canonical" href="https://icevita.github.io/pr-atlas/demo/">
+<meta property="og:title" content="PR Atlas live demo">
+<meta property="og:description" content="Click through PR Atlas on a sample pull request, right in your browser.">
+<meta property="og:image" content="https://icevita.github.io/pr-atlas/img/og.png">
+<meta property="og:url" content="https://icevita.github.io/pr-atlas/demo/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../"><img src="../img/icon.png" alt="" width="22" height="22">PR Atlas</a>
+  <span class="bar-tag">Live demo</span>
+  <p class="bar-hint" id="hint">This is the real PR Atlas panel on a made-up pull request. Click an idea, or press <kbd>Space</kbd> to mark a file reviewed and go to the next one.</p>
+  <nav class="bar-actions">
+    <button class="lnk" id="reset" type="button" title="Start the demo again from the overview">Start over</button>
+    <a class="btn ghost" href="../">About</a>
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
+  </nav>
+</header>
+<main class="stage" id="stage">
+  <section class="pr" id="pr" aria-label="Sample pull request">
+    <div class="pr-head">
+      <h1><span id="pr-title"></span> <span class="pr-num">#142</span></h1>
+      <p class="pr-meta"><span class="pill">Open</span> <b id="pr-author"></b> wants to merge into <code>main</code> from <code id="pr-branch"></code> · <span id="pr-stats"></span></p>
+      <p class="pr-note">Sample pull request in a made-up repository. Scroll this side and the panel follows along.</p>
+    </div>
+    <div class="files" id="files"></div>
+  </section>
+  <aside class="side" id="side" aria-label="PR Atlas panel">
+    <iframe id="panel" title="PR Atlas panel" allow="clipboard-write"></iframe>
+  </aside>
+</main>
+<script src="fixture.js"></script>
+<script src="ext/src/highlight.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

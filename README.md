@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add to Chrome</b></a> ·
+  <a href="https://icevita.github.io/pr-atlas/demo/"><b>Live demo</b></a> ·
   <a href="https://icevita.github.io/pr-atlas/">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/USER-GUIDE.md">User guide</a> ·
