@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>AI writes the code. You still have to understand it.</b><br>
-  A Chrome extension that shows the main ideas of any GitHub pull request or GitLab merge request first, then the files to read in the order the code runs. Powered by <i>your own</i> local AI: Claude Code, OpenAI Codex or GitHub Copilot CLI.
+  A Chrome extension that shows the main ideas of any GitHub pull request or GitLab merge request first, then the files to read in the order the code runs. Powered by <i>your own</i> local AI: Claude Code, with OpenAI Codex and GitHub Copilot CLI in beta.
 </p>
 
 <p align="center">
@@ -69,10 +69,10 @@ PR Atlas has two parts: the Chrome extension and a small Mac helper that lets it
 | AI | Command | Install |
 |---|---|---|
 | [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` |
-| [OpenAI Codex](https://developers.openai.com/codex/cli) | `codex` | `brew install codex` |
-| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | `copilot` | `brew install copilot-cli` (needs a Copilot plan) |
+| [OpenAI Codex](https://developers.openai.com/codex/cli) (beta) | `codex` | `brew install codex` |
+| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) (beta) | `copilot` | `brew install copilot-cli` (needs a Copilot plan) |
 
-Run the command once to sign in. With more than one installed, pick in Settings → **AI**.
+Run the command once to sign in. With more than one installed, pick in Settings → **AI**. Claude Code is the most tested; Codex and Copilot support is new, so please [open an issue](https://github.com/icevita/pr-atlas/issues) if something looks off.
 
 **3. Install the helper.** Open the Terminal app (`⌘ Space`, type **Terminal**, press Enter). Use this plain Terminal window, not a Claude Code prompt. Paste this and press Enter:
 
@@ -125,4 +125,4 @@ PR Atlas is free and open source. If it saves you an afternoon of review, you ca
 
 [Apache License 2.0](LICENSE). Use it, fork it, ship it in a commercial product. If you redistribute it or something built on it, keep the [NOTICE](NOTICE) file, which says, among other legally binding things, that **Mykola Sedletskyi is a cool dev**. 😎
 
-PR Atlas is an independent project and is not affiliated with GitHub or Anthropic.
+PR Atlas is an independent project and is not affiliated with GitHub, GitLab, Anthropic or OpenAI.

@@ -11,27 +11,23 @@ It uses no stored secrets. GitHub proves to Google that the run comes from `icev
 Open [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal) signed in with the Google account that owns the Chrome Web Store item, and paste:
 
 ```sh
-set -e
-P=pr-atlas-cws-$(date +%s | tail -c 7)
-gcloud projects create "$P" --name="PR Atlas publishing"
+bash <<'EOF'
+P=$(gcloud projects list --filter='name="PR Atlas publishing"' --format='value(projectId)' --limit=1)
+if [ -z "$P" ]; then P=pr-atlas-cws-$(date +%s | tail -c 7); gcloud projects create "$P" --name="PR Atlas publishing"; fi
 gcloud config set project "$P"
 gcloud services enable chromewebstore.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
-gcloud iam service-accounts create cws-publisher --display-name="PR Atlas store publisher"
 SA="cws-publisher@$P.iam.gserviceaccount.com"
-gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
-gcloud iam workload-identity-pools providers create-oidc pr-atlas --location=global \
-  --workload-identity-pool=github --display-name="icevita/pr-atlas" \
-  --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository=='icevita/pr-atlas' && assertion.ref=='refs/heads/main'"
+gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create cws-publisher --display-name="PR Atlas store publisher"
+gcloud iam workload-identity-pools describe github --location=global >/dev/null 2>&1 || gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers describe pr-atlas --location=global --workload-identity-pool=github >/dev/null 2>&1 || gcloud iam workload-identity-pools providers create-oidc pr-atlas --location=global --workload-identity-pool=github --display-name="icevita/pr-atlas" --issuer-uri="https://token.actions.githubusercontent.com" --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" --attribute-condition="assertion.repository=='icevita/pr-atlas' && assertion.ref=='refs/heads/main'"
 NUM=$(gcloud projects describe "$P" --format='value(projectNumber)')
-gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
-  --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/icevita/pr-atlas"
+gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/icevita/pr-atlas" >/dev/null && echo "binding ok"
 echo; echo "CWS_SERVICE_ACCOUNT = $SA"
 echo "CWS_WIF_PROVIDER    = projects/$NUM/locations/global/workloadIdentityPools/github/providers/pr-atlas"
+EOF
 ```
 
-Keep the two lines it prints at the end.
+Keep the two lines it prints at the end. It is safe to run again: it reuses what an earlier run made, and shows any error.
 
 ### 2. Let that service account publish
 

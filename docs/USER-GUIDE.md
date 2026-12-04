@@ -1,6 +1,6 @@
 # PR Atlas user guide
 
-Review a GitHub pull request or a GitLab merge request by its **main ideas**, not file by file. Your **local AI coding agent** reads the PR: Claude Code, OpenAI Codex or GitHub Copilot CLI, on the subscription you already have. It splits it into the few ideas that matter. Each idea gets its files in the order the code runs, what each file does for that idea, what to check, and the exact lines to look at. Clicking a spot scrolls GitHub's (or GitLab's) own diff there, so you comment and approve there as usual. Everything mechanical (renames, the same edit repeated, generated files, lockfiles) is grouped into a short **Skim** list. This works for small PRs and for the 300-file ones.
+Review a GitHub pull request or a GitLab merge request by its **main ideas**, not file by file. Your **local AI coding agent** reads the PR: Claude Code, OpenAI Codex or GitHub Copilot CLI, on the subscription you already have (Codex and Copilot support is in beta: Claude Code is the most tested). It splits it into the few ideas that matter. Each idea gets its files in the order the code runs, what each file does for that idea, what to check, and the exact lines to look at. Clicking a spot scrolls GitHub's (or GitLab's) own diff there, so you comment and approve there as usual. Everything mechanical (renames, the same edit repeated, generated files, lockfiles) is grouped into a short **Skim** list. This works for small PRs and for the 300-file ones.
 
 ## Install (about 2 minutes)
 
