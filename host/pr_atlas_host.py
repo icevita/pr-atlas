@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.12.3"
+VERSION = "3.12.4"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 if sys.platform == "darwin":
