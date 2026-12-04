@@ -148,6 +148,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   <a class="l" href="#review">How you review</a>
   <a class="l" href="#how">How it works</a>
   <a class="l" href="#privacy">Privacy</a>
+  <a class="l" href="#teams">For Teams</a>
   <a class="l" href="demo/">Live demo</a>
   <a class="btn" href="https://github.com/icevita/pr-atlas">GitHub</a>
   <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
@@ -201,7 +202,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   <h2>Built for both ends of AI coding</h2>
   <div class="two">
     <div class="card"><h3>Solo builders and vibe coders</h3><p>Your agent just changed 80 files. Before you merge, see what it actually did in three ideas, check the risky spots it flags, and skip the lockfile and the repeated renames. Handles huge PRs that would take an hour to scroll.</p></div>
-    <div class="card"><h3>Teams shipping to production</h3><p>Reviewers start at the entry point instead of file one, check what matters, and leave sharper comments. Share the guide on the PR so every reviewer gets it free. Code is read by your own Claude on your own machine, never by a PR Atlas server.</p></div>
+    <div class="card"><h3>Teams shipping to production</h3><p>Reviewers start at the entry point instead of file one, check what matters, and leave sharper comments. Share the guide on the PR so every reviewer gets it free, or let <a href="#teams">PR Atlas for Teams</a> make one in CI for every PR. Never through a PR Atlas server.</p></div>
   </div>
   <div class="not">
     <h3>Not another AI reviewer bot</h3>
@@ -286,8 +287,51 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
     <p class="trust"><a id="src" href="https://github.com/icevita/pr-atlas/blob/main/install.sh">Read <span id="srcname">install.sh</span></a> before you run it. To remove the helper later: <code id="rm">zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command</code></p>
     <p id="osnote" style="color:var(--mute);font-size:15px;margin:0 0 12px" hidden></p>
     <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Chrome doesn't let extensions install apps, so the helper is one terminal command, once. Chrome keeps the extension up to date for you.</p>
-    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Without the helper, PR Atlas still shows a quick outline of the PR, without AI.</p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Without the helper, PR Atlas still shows a quick outline of the PR, and the full guide whenever your team posts one on the PR (<a href="#teams">PR Atlas for Teams</a> or Share with team).</p>
     <p style="color:var(--mute);font-size:15px;margin:0">Developer, or want the newest build first? Install from <a href="https://github.com/icevita/pr-atlas#install-from-github-for-developers">GitHub</a> instead.</p>
+  </div>
+</div></section>
+
+<section class="band" id="teams"><div class="wrap">
+  <h2>PR Atlas for Teams</h2>
+  <p class="lead">Every pull request gets a guide, made in your CI. Everyone who opens it with PR Atlas sees it right away, on Mac, Windows or Linux, with no AI or helper of their own.</p>
+  <div class="install" style="margin-top:28px">
+    <div>
+      <ol class="steps">
+        <li>Add your Anthropic API key as a repository secret named <b>ANTHROPIC_API_KEY</b> (Codex and Copilot work too).</li>
+        <li>Add the workflow on the right as <code>.github/workflows/pr-atlas.yml</code>.</li>
+        <li>On every new PR and every push, CI runs the same read-only analysis as the helper and posts the guide as one PR comment, updated in place.</li>
+        <li>Teammates install the extension. That's all they need.</li>
+      </ol>
+      <p style="color:var(--mute);font-size:15px;margin:0">On GitLab? One <code>include:</code> line does the same. <a href="https://github.com/icevita/pr-atlas/blob/main/ci/README.md">Setup, options, costs and safety</a></p>
+    </div>
+    <div>
+      <div class="code"><pre id="teams-yml">name: PR Atlas
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: pr-atlas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: icevita/pr-atlas/ci@v3.14.0
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}</pre><button type="button" id="copy-teams" aria-live="polite">Copy</button></div>
+    </div>
+  </div>
+  <div class="two">
+    <div class="card"><h3>Share with team</h3><p>One reviewer with the helper clicks Share. Their own AI subscription makes the guide, and it lands on the PR as a comment for everyone. Free, on demand, GitHub only.</p></div>
+    <div class="card"><h3>PR Atlas for Teams</h3><p>Your CI makes the guide on every PR, automatically, before the first reviewer arrives. GitHub and GitLab. Your team never needs an AI of their own.</p></div>
+  </div>
+  <div class="not">
+    <h3>Know the tradeoffs</h3>
+    <p>The repository owner pays API prices for every run (Claude Code reports each run's cost in the job summary). The PR's code is sent to your AI provider from the CI runner, under your API key's terms. PRs from forks and Dependabot get no guide, because GitHub doesn't give their workflows secrets. The AI stays read-only and never sees the token that posts the comment.</p>
   </div>
 </div></section>
 
@@ -351,6 +395,14 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(document.getElementById('cmd').textContent); b.textContent = 'Copied'; }
     catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById('cmd')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+  });
+}
+{
+  const b = document.getElementById('copy-teams'), pre = document.getElementById('teams-yml');
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Copied'; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected'; }
     setTimeout(() => { b.textContent = 'Copy'; }, 1800);
   });
 }

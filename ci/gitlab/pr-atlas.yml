@@ -1,0 +1,45 @@
+# PR Atlas for Teams on GitLab: makes the PR Atlas review guide for every merge request in CI and posts it as
+# a note, so everyone who opens the MR with the PR Atlas extension gets the guide with no AI of their own.
+#
+# 1. Add to your .gitlab-ci.yml:
+#      include:
+#        - remote: https://raw.githubusercontent.com/icevita/pr-atlas/v3.14.0/ci/gitlab/pr-atlas.yml
+# 2. Settings > CI/CD > Variables (Masked, and Protected only if your MR branches are protected):
+#      ANTHROPIC_API_KEY      your Anthropic API key (or CODEX_API_KEY with PR_ATLAS_AGENT: codex)
+#      PR_ATLAS_GITLAB_TOKEN  a project access token, role Reporter, scope api (it posts the note)
+# Optional variables: PR_ATLAS_AGENT (claude | codex), PR_ATLAS_MODEL, PR_ATLAS_EFFORT, PR_ATLAS_MIN_FILES (5),
+# PR_ATLAS_SKIP_DRAFTS (true), PR_ATLAS_UPDATE (true).
+#
+# The repository's API key pays for each run, and the MR's code is sent to the AI provider from the runner.
+# The AI only reads: no shell, no edits, no network tools, and its process never gets the token that posts the note.
+# Pin PR_ATLAS_CLI_VERSION to a version you trust: the CLI runs with your API key.
+
+pr-atlas:
+  stage: .post
+  needs: []              # start right away, next to your tests, not after them
+  image: node:22-bookworm # node for the outline, python3 for the runner, git
+  interruptible: true    # a newer push cancels the older run
+  allow_failure: true    # a guide is a help, never a merge blocker
+  timeout: 40m
+  variables:
+    GIT_DEPTH: "0"       # the merge base is needed for the MR's diff
+    GIT_STRATEGY: fetch
+    PR_ATLAS_REF: v3.14.0
+    PR_ATLAS_AGENT: claude
+    PR_ATLAS_CLI_VERSION: latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - git clone --quiet --depth 1 --branch "$PR_ATLAS_REF" https://github.com/icevita/pr-atlas.git /tmp/pr-atlas
+    - |
+      case "$PR_ATLAS_AGENT" in
+        claude) pkg="@anthropic-ai/claude-code" ;;
+        codex)  pkg="@openai/codex" ;;
+        *) echo "PR_ATLAS_AGENT must be claude or codex on GitLab"; exit 1 ;;
+      esac
+      npm install -g --no-fund --no-audit --loglevel=error "$pkg@$PR_ATLAS_CLI_VERSION"
+    # three phases: the one that runs the AI gets no GitLab token, the others never run the AI
+    - export PR_ATLAS_WORKSPACE="$CI_PROJECT_DIR" PR_ATLAS_STATE="$(mktemp -d)"
+    - env -u ANTHROPIC_API_KEY -u CODEX_API_KEY -u OPENAI_API_KEY PR_ATLAS_PHASE=prepare python3 -I /tmp/pr-atlas/ci/pr_atlas_ci.py
+    - env -u PR_ATLAS_GITLAB_TOKEN -u CI_JOB_TOKEN -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD PR_ATLAS_PHASE=analyze python3 -I /tmp/pr-atlas/ci/pr_atlas_ci.py
+    - env -u ANTHROPIC_API_KEY -u CODEX_API_KEY -u OPENAI_API_KEY PR_ATLAS_PHASE=post python3 -I /tmp/pr-atlas/ci/pr_atlas_ci.py

@@ -130,6 +130,7 @@
       case 'viewed-get': return Object.fromEntries((msg.paths || []).filter(p => byPath.has(p)).map(p => [p, viewed.has(p)]));
       case 'viewed-set': { const done = [], missing = []; for (const it of msg.items || []) (setViewed(it.path, !!it.on) ? done : missing).push(it.path); return { done, missing }; }
       case 'warm': return true;
+      case 'team-comments': return { comments: [], author: null };
       case 'command': if (msg.name === 'collapse') { closeWide(); return true; } return false;
     }
     return undefined;

@@ -1,6 +1,6 @@
 // The local Claude Code helper, reached through background.js (native messaging): status, jobs, finding the
 // main ideas, updating a guide for new commits, sharing it on the PR, explanations, diagrams, cost estimates.
-import { A, S, agent, agentModel, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, ui } from './state.js';
+import { A, S, TAB, agent, agentModel, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, ui } from './state.js';
 import { OS, closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from './dom.js';
 import { put, saveCache, staleInfo } from './store.js';
 import { logItems, renderAll, renderPanel } from './views.js';
@@ -145,8 +145,10 @@ export async function maybeAutoRun() {
   if (!S.model) return;
   if (isIdeasAtlas(S.atlas) && !S.stale) return;
   renderPanel();
+  const team = checkTeam(); // a guide on the PR (CI or a teammate) needs no AI and no helper: look while the helper answers
   const st = await checkClaude();
-  if (st.status === 'ok') await checkShared();
+  await team;
+  if (st.status === 'ok' && (!isIdeasAtlas(S.atlas) || S.stale) && !S.sharedOld) await checkShared();
   // a guide for an earlier version (ours or a teammate's) stays on screen: the reviewer decides whether to update
   if (isIdeasAtlas(S.atlas) || S.sharedOld) { renderPanel(); return; }
   if (st.status === 'ok' && wantsAuto() && S.autoStopped !== S.pr?.key) runAtlas({ auto: true }); else renderPanel();
@@ -155,7 +157,53 @@ export async function maybeAutoRun() {
 // helper straight from the extension folder, so it updates with the extension.
 const MIN_HELPER = [3, 7, 0];
 export const helperOk = () => { const v = String(S.claude.host || '0').split('.').map(Number); for (let i = 0; i < 3; i++) if ((v[i] || 0) !== MIN_HELPER[i]) return (v[i] || 0) > MIN_HELPER[i]; return true; };
-// a teammate may have shared a guide on the PR (as a comment): use it instead of running Claude
+// PR Atlas for Teams (CI) or a teammate's Share posted a guide on the PR as a comment: use it instead of running an AI.
+// The page script reads the comments with the user's own login (private repos too); public GitHub repos also work
+// through GitHub's public API when that fails. Nothing here needs the helper or an AI.
+async function teamComments(pr) {
+  let r = null;
+  try { r = await chrome.tabs.sendMessage(TAB, { type: 'team-comments' }); } catch {}
+  if (r && Array.isArray(r.comments)) return r;
+  if (pr.kind === 'gitlab') return null;
+  try {
+    const api = 'https://api.github.com/repos/' + pr.owner + '/' + pr.repo, comments = [];
+    for (let page = 1; page <= 5; page++) {
+      const res = await fetch(api + '/issues/' + pr.number + '/comments?per_page=100&page=' + page, { credentials: 'omit', headers: { accept: 'application/vnd.github+json' } });
+      if (!res.ok) return null;
+      const batch = await res.json();
+      for (const c of batch) if (Team.hasGuide(c.body)) comments.push({ id: c.id, login: c.user?.login, assoc: c.author_association, bot: c.user?.type === 'Bot', body: c.body, url: c.html_url, at: c.updated_at });
+      if (batch.length < 100) break;
+    }
+    let author = null;
+    if (comments.some(c => !Team.isCI(c.body))) try { author = (await (await fetch(api + '/pulls/' + pr.number, { credentials: 'omit' })).json()).user?.login || null; } catch {}
+    return { comments, author };
+  } catch { return null; }
+}
+export function recheckTeam() { if (S.model && !S.loading) checkTeam().catch(() => {}); } // panel shown again: CI may have posted the guide since
+async function checkTeam() {
+  if (!S.model || (isIdeasAtlas(S.atlas) && !S.stale)) return;
+  // found nothing (or the fetch failed)? look again after a minute: CI may still be making the guide
+  if (S.teamFor === S.model.key && (S.teamFound || Date.now() - (S.teamAt || 0) < 60000)) return;
+  const pr = S.pr, key = S.model.key;
+  S.teamFor = key; S.teamAt = Date.now(); S.teamFound = false; S.sharedOld = null;
+  const r = await teamComments(pr);
+  if (S.pr !== pr || S.model?.key !== key || !r || !r.comments.length) return;
+  const f = await Team.pick(r.comments, { key, fps: S.fps, files: S.model.files.map(x => x.path), groups: S.model.groups || [], kind: pr.kind || 'github', prAuthor: r.author });
+  if (!f || S.pr !== pr || S.model?.key !== key) return;
+  S.teamFound = true;
+  S.sharedFor = key; // the helper need not look again
+  useFound(f);
+}
+function useFound(f) {
+  const { atlas, fps, shared, match } = f;
+  if (shared.byAuthor) { if (!isIdeasAtlas(S.atlas)) { S.sharedOld = { atlas, fps, shared, match }; renderPanel(); } return; } // ask first: they wrote the code
+  if (match) {
+    if (!isIdeasAtlas(S.atlas) || S.stale) { adoptAtlas(atlas, { shared }); toast(shared.ci ? 'Loaded the team guide made in CI' : 'Loaded the guide ' + (shared.by ? '@' + shared.by : 'a teammate') + ' shared on this PR'); }
+    return;
+  }
+  if (!isIdeasAtlas(S.atlas)) { S.sharedOld = { atlas, fps, shared }; renderPanel(); }
+}
+// the helper's way (gh): for helpers whose page script could not read the comments
 async function checkShared() {
   if (S.sharedFor === S.model.key || !isGitHub() || !helperOk() || S.claude.gh === false) return;
   S.sharedFor = S.model.key; S.sharedOld = null;
@@ -163,10 +211,8 @@ async function checkShared() {
   const r = await hostCall('shared', { pr: { owner: pr.owner, repo: pr.repo, number: pr.number }, diffKey: key,
     files: S.model.files.map(f => ({ path: f.path })), groups: (S.model.groups || []).map(g => ({ id: g.id, title: g.title, note: g.note, paths: g.paths })) }, 12000);
   if (S.pr !== pr || S.model?.key !== key || !r.ok || !r.found || !isIdeasAtlas(r.atlas)) return;
-  const shared = { by: r.by, url: r.url, at: r.at, byAuthor: !!r.byAuthor && !r.mine };
-  if (shared.byAuthor) { if (!isIdeasAtlas(S.atlas)) { S.sharedOld = { atlas: r.atlas, fps: r.fps, shared, match: !!r.match }; renderPanel(); } return; } // ask first: they wrote the code
-  if (r.match) { if (!isIdeasAtlas(S.atlas) || S.stale) { adoptAtlas(r.atlas, { shared }); toast('Loaded the guide ' + (r.by ? '@' + r.by : 'a teammate') + ' shared on this PR'); } return; }
-  if (!isIdeasAtlas(S.atlas)) S.sharedOld = { atlas: r.atlas, fps: r.fps, shared };
+  const shared = { by: r.by, url: r.url, at: r.at, byAuthor: !!r.byAuthor && !r.mine, ci: r.ci || null };
+  useFound({ atlas: r.atlas, fps: r.fps, shared, match: !!r.match });
 }
 export function useSharedOld() {
   const o = S.sharedOld; if (!o) return;
@@ -177,6 +223,7 @@ export function useSharedOld() {
 // new commits: Claude gets the previous guide and only what changed, and keeps the structure
 export async function runUpdate() {
   if (!S.stale || !isIdeasAtlas(S.atlas)) return runAtlas({ fresh: true });
+  if (S.claude.status !== 'ok') return S.cache.shared?.ci ? toast('Your team’s CI updates this guide after new commits. Reopen the panel in a few minutes.', 8000) : openSetup(S.claude.error);
   if (!helperOk()) return openSetupOld();
   if (atlasJob()) return toast(aiName() + ' is already working on this PR');
   const pr = S.pr, key = S.model.key, st = S.stale;

@@ -1,6 +1,6 @@
 # Privacy
 
-Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your own computer. The only outside services involved are your code host (GitHub or GitLab, where your PR already lives) and the AI provider you choose: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), under your own account.
+Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your own computer (or, with PR Atlas for Teams, in your own CI). The only outside services involved are your code host (GitHub or GitLab, where your PR already lives) and the AI provider you choose: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), under your own account.
 
 ## What is sent where
 
@@ -9,11 +9,16 @@ Short version: **PR Atlas has no server, no account, no analytics and no trackin
 | Request for the PR's diff and changed files | **github.com** / patch-diff.githubusercontent.com, or **gitlab.com** / your self-hosted GitLab, with your existing browser login | When you open PR Atlas on a PR or merge request |
 | `git clone` / `git fetch` of the repo, and `gh` API calls on GitHub (diff fallback, syncing "Viewed" ticks) | **GitHub** or **GitLab**, with your git / `gh` credentials | When the AI analyzes a PR, or when a tick can't be synced on the page |
 | A PR comment with the review guide | **GitHub**, visible to everyone who can see the PR | Only when you click **Share with team** and confirm |
+| Reading the PR's comments, to find a guide your team posted | **github.com** or your **GitLab**, with your browser login; for public GitHub repos also GitHub's public API (**api.github.com**, no login sent) | When you open PR Atlas on a PR |
 | The PR's diff and whatever code the AI chooses to read from the checkout, plus PR Atlas's instructions | **Anthropic** (`claude -p`), **OpenAI** (`codex exec`) or **GitHub** (`copilot -p`), whichever AI you picked, via its local CLI | Only while the panel is open on a PR and an analysis runs (you can set it to always ask first) |
 
 What your AI provider receives is handled under your own plan's terms, exactly as if you had run that CLI on the repo yourself. If your company has rules about sending code to AI services, check them before using the ✦ AI features. The quick outline (no AI) never leaves your browser.
 
 PR Atlas never sends anything to its author or to any third party.
+
+### PR Atlas for Teams (CI)
+
+If your repository adds the PR Atlas for Teams action or GitLab template, the analysis runs on your CI runner instead of a Mac: the runner sends the PR's diff and the code the AI chooses to read to the AI provider configured in the workflow (Anthropic, OpenAI or GitHub), under the repository's API key and that provider's API terms, and posts the guide as a PR comment with the repository's own token. The repository owner decides this and pays for it; reviewers' browsers only read the comment. Details and the safety model: [ci/README.md](ci/README.md).
 
 ## What is stored on your machine
 

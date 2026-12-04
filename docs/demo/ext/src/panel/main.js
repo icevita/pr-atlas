@@ -5,7 +5,7 @@ import { closeModal, h, logo, modalOpen, svgIcon } from './dom.js';
 import { flushSaves, keepDiff, loadCache, takeHandoff, touchPR } from './store.js';
 import { currentPR, tabMeta, watchTab } from './tab.js';
 import { onPageViewed, syncViewed } from './viewed.js';
-import { checkClaude, helperOk, hostCall, maybeAutoRun, runAtlas, tickJobTimes } from './claude.js';
+import { checkClaude, helperOk, hostCall, maybeAutoRun, recheckTeam, runAtlas, tickJobTimes } from './claude.js';
 import { askViewing, collapse, continueReview, expandFull, followPage, nextIdea, openInDiff, reviewAndNext, select, setMode, showOverview, sideOf, step, stepBy } from './nav.js';
 import { renderAll } from './views.js';
 import { activeGraph } from './diagrams.js';
@@ -205,6 +205,7 @@ function boot() {
     if (document.visibilityState !== 'visible') return;
     askViewing();
     if (S.model && Date.now() - (S.viewedSyncAt || 0) > 30000) syncViewed();
+    recheckTeam();
   });
 }
 

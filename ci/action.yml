@@ -1,0 +1,126 @@
+name: PR Atlas for Teams
+description: "Make the PR Atlas review guide in CI and post it on the pull request, so every reviewer gets it in the extension with no AI of their own."
+author: Mykola Sedletskyi
+branding:
+  icon: map
+  color: purple
+
+inputs:
+  agent:
+    description: "The AI that reads the PR: claude (Claude Code), codex (OpenAI Codex, beta) or copilot (GitHub Copilot CLI, beta)."
+    default: claude
+  anthropic-api-key:
+    description: "Anthropic API key, for agent claude. Pass it from a repository secret."
+    default: ''
+  claude-code-oauth-token:
+    description: "Instead of an API key: a Claude subscription token made with `claude setup-token` (runs then count toward that subscription's limits)."
+    default: ''
+  openai-api-key:
+    description: "OpenAI API key, for agent codex. Pass it from a repository secret."
+    default: ''
+  copilot-token:
+    description: "For agent copilot, a fine-grained token with only the Copilot Requests permission. (Kept separate from the token that posts the comment, which the AI never gets.)"
+    default: ''
+  model:
+    description: "Model name (optional), for example sonnet or opus for Claude Code. Empty uses the CLI's default."
+    default: ''
+  effort:
+    description: "Reasoning effort (optional) low, medium, high, xhigh or max, where the CLI supports it."
+    default: ''
+  min-files:
+    description: "Skip PRs with fewer changed files than this; small PRs are easy to read without a guide."
+    default: '5'
+  skip-drafts:
+    description: "Wait until a draft PR is marked ready for review."
+    default: 'true'
+  update:
+    description: "On new commits, update the previous guide (cheaper, keeps reviewers' bearings) instead of starting over."
+    default: 'true'
+  github-token:
+    description: "Token that posts the comment. The default job token works; it needs `pull-requests: write`."
+    default: ${{ github.token }}
+  allow-forks:
+    description: "With pull_request_target, also analyze PRs from forks (their code is read with your API key). Off by default; read the safety notes first."
+    default: 'false'
+  bot-login:
+    description: "Login that posts the comment, when github-token is a GitHub App token (for example my-app[bot]), so later runs update that comment."
+    default: ''
+  cli-version:
+    description: "Version of the AI CLI to install from npm (default latest)."
+    default: latest
+
+outputs:
+  comment-url:
+    description: "The PR comment with the guide (empty when skipped)."
+    value: ${{ steps.run.outputs.comment-url }}
+  cost-usd:
+    description: "What the run cost in USD, when the CLI reports it (Claude Code does)."
+    value: ${{ steps.run.outputs.cost-usd }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the PR head (read-only for the AI)
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        path: .pr-atlas/repo
+        fetch-depth: 0
+        persist-credentials: false
+        lfs: false
+        submodules: false
+
+    - name: Install the AI CLI
+      shell: bash
+      env:
+        AGENT: ${{ inputs.agent }}
+        CLI_VERSION: ${{ inputs.cli-version }}
+      run: |
+        case "$AGENT" in
+          claude)  pkg="@anthropic-ai/claude-code" ;;
+          codex)   pkg="@openai/codex" ;;
+          copilot) pkg="@github/copilot" ;;
+          *) echo "::error title=PR Atlas for Teams::Unknown agent '$AGENT': use claude, codex or copilot."; exit 1 ;;
+        esac
+        [[ "$CLI_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Bad cli-version"; exit 1; }
+        npm install -g --no-fund --no-audit --loglevel=error "$pkg@$CLI_VERSION"
+
+    # Three steps, three processes: the one that runs the AI has the AI key and nothing else. The code host token
+    # is only in the steps that read the earlier comment and post the new one, which never run the AI.
+    - name: Find the earlier guide
+      shell: bash
+      env:
+        PR_ATLAS_PHASE: prepare
+        PR_ATLAS_ALLOW_FORKS: ${{ inputs.allow-forks }}
+        PR_ATLAS_BOT_LOGIN: ${{ inputs.bot-login }}
+        PR_ATLAS_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/pr_atlas_ci.py"
+
+    - name: Make the guide
+      shell: bash
+      env:
+        PR_ATLAS_PHASE: analyze
+        PR_ATLAS_AGENT: ${{ inputs.agent }}
+        PR_ATLAS_MODEL: ${{ inputs.model }}
+        PR_ATLAS_EFFORT: ${{ inputs.effort }}
+        PR_ATLAS_MIN_FILES: ${{ inputs.min-files }}
+        PR_ATLAS_SKIP_DRAFTS: ${{ inputs.skip-drafts }}
+        PR_ATLAS_UPDATE: ${{ inputs.update }}
+        PR_ATLAS_WORKSPACE: ${{ github.workspace }}/.pr-atlas/repo
+        ANTHROPIC_API_KEY: ${{ inputs.agent == 'claude' && inputs.anthropic-api-key || '' }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.agent == 'claude' && inputs.claude-code-oauth-token || '' }}
+        CODEX_API_KEY: ${{ inputs.agent == 'codex' && inputs.openai-api-key || '' }}
+        COPILOT_GITHUB_TOKEN: ${{ inputs.agent == 'copilot' && inputs.copilot-token || '' }}
+      run: |
+        unset GITHUB_TOKEN GH_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RESULTS_URL ACTIONS_CACHE_URL
+        python3 -I "$GITHUB_ACTION_PATH/pr_atlas_ci.py"
+
+    - name: Post the guide
+      id: run
+      shell: bash
+      env:
+        PR_ATLAS_PHASE: post
+        PR_ATLAS_BOT_LOGIN: ${{ inputs.bot-login }}
+        PR_ATLAS_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/pr_atlas_ci.py"

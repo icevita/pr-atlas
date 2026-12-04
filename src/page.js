@@ -267,5 +267,50 @@ var Page = (() => {
 
   const moved = () => userMoved > 0; // the user has scrolled or clicked the page themselves
 
-  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm, pathOf };
+  // ---------- team guides: PR comments that carry a PR Atlas guide (Share with team, PR Atlas for Teams) ----------
+  // Read here, on the site's own origin with the user's login, so private repositories work without any token.
+  // Only comments with guide data are returned; the panel decides which to trust (team.js).
+  const GUIDE = '<!-- pr-atlas-data:v1';
+  async function getJSON(url, headers = {}) {
+    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json', ...headers } });
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }
+  function ghAuthor() {
+    // the PR's author, from the data GitHub embeds in the page (newer PR pages) or the header (classic)
+    for (const sc of document.querySelectorAll('script[type="application/json"]')) {
+      const t = sc.textContent || '', i = t.indexOf('"pullRequest":');
+      if (i < 0) continue;
+      const m = /"author":\{[^{}]*?"login":"([^"]+)"/.exec(t.slice(i, i + 20000));
+      if (m) return m[1];
+    }
+    return document.querySelector('.gh-header-meta .author, .js-discussion .timeline-comment-header .author')?.textContent?.trim() || null;
+  }
+  async function teamComments(pr) {
+    if (pr.kind === 'gitlab') {
+      const api = location.origin + '/api/v4/projects/' + encodeURIComponent(pr.project), out = [];
+      for (let page = 1; page <= 5; page++) {
+        const batch = await getJSON(api + '/merge_requests/' + pr.number + '/notes?per_page=100&sort=desc&order_by=updated_at&page=' + page);
+        for (const n of batch || []) if (!n.system && (n.body || '').includes(GUIDE)) out.push({ id: n.id, login: n.author?.username, uid: n.author?.id, body: n.body, at: n.updated_at, url: pr.root + '#note_' + n.id });
+        if (!batch || batch.length < 100) break;
+      }
+      const levels = new Map(); // the author's role in the project (token bots are members too); the panel decides
+      for (const c of out) {
+        if (!c.uid) continue;
+        if (!levels.has(c.uid)) { let l = 0; try { l = (await getJSON(api + '/members/all/' + c.uid)).access_level || 0; } catch {} levels.set(c.uid, l); }
+        c.level = levels.get(c.uid);
+      }
+      return { comments: out, author: null };
+    }
+    // GitHub's own conversation data (what its PR page loads); oldest first, then newest first, for long threads
+    const base = '/' + pr.owner + '/' + pr.repo + '/pull/' + pr.number + '/page_data/conversation_comments', seen = new Map();
+    for (const q of ['', '?direction=desc']) {
+      const j = await getJSON(base + q, { 'x-requested-with': 'XMLHttpRequest' });
+      for (const i of j.items || []) if (i && typeof i.body === 'string' && i.body.includes(GUIDE) && !seen.has(i.id))
+        seen.set(i.id, { id: i.id, login: i.author?.login, assoc: i.authorAssociation, bot: i.author?.userType === 'bot', body: i.body, url: i.url });
+    }
+    return { comments: [...seen.values()], author: ghAuthor() };
+  }
+
+  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm, pathOf, teamComments };
 })();

@@ -14,6 +14,7 @@
   <a href="https://icevita.github.io/pr-atlas/demo/"><b>Live demo</b></a> ·
   <a href="https://icevita.github.io/pr-atlas/">Website</a> ·
   <a href="#install">Install</a> ·
+  <a href="#pr-atlas-for-teams">For Teams</a> ·
   <a href="docs/USER-GUIDE.md">User guide</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -37,7 +38,7 @@ PR Atlas reads the PR first and answers three questions:
 3. **What can I skip?** Renames, repeated edits, generated files and lockfiles go into a short Skim list you can tick off in one click.
 
 **For solo builders and vibe coders:** your agent just changed 80 files. See what it actually did in three ideas before you merge.
-**For teams shipping to production:** reviewers start at the entry point instead of file one, and the guide can be shared on the PR so every reviewer gets it for free.
+**For teams shipping to production:** reviewers start at the entry point instead of file one, and the guide can be shared on the PR so every reviewer gets it for free. With [PR Atlas for Teams](#pr-atlas-for-teams), your CI makes the guide for every PR, so reviewers on Windows, Linux or without an AI of their own get it too.
 
 **It's not another AI reviewer bot.** It never comments, approves or decides for you. You still review in GitHub; PR Atlas just gets you to real understanding faster, so the person who clicks Approve knows what's in it.
 
@@ -54,7 +55,7 @@ PR Atlas reads the PR first and answers three questions:
   <i>Full screen: ideas on the left, every code spot inline in the middle, a map of what calls what on the right.</i>
 </p>
 
-More: progress saved per PR version, new commits never trigger a silent re-run (you get a cheap **Update** instead), **Share with team** posts the guide as a PR comment so teammates load it instantly for free, plus data-flow and sequence diagrams on demand. See the [user guide](docs/USER-GUIDE.md) for everything.
+More: progress saved per PR version, new commits never trigger a silent re-run (you get a cheap **Update** instead), **Share with team** posts the guide as a PR comment so teammates load it instantly for free (or [PR Atlas for Teams](#pr-atlas-for-teams) does it in CI on every PR), plus data-flow and sequence diagrams on demand. See the [user guide](docs/USER-GUIDE.md) for everything.
 
 ## Install
 
@@ -105,6 +106,44 @@ To remove PR Atlas completely, run the Remove command, then remove the extension
 > **Linux notes:** use Chrome, Chromium or Brave from a .deb/.rpm or the vendor's repo. Snap and Flatpak browsers run in a sandbox that can't start local helpers.
 > **Windows:** every change is tested on a real Windows machine in CI (the one-line installer, the helper, and Chrome talking to it). If something fails on your PC, please [open an issue](https://github.com/icevita/pr-atlas/issues) with the installer output.
 
+## PR Atlas for Teams
+
+**Every PR gets a guide, made in CI. Everyone who opens it with the extension sees it right away, on any computer, with no AI or helper of their own.**
+
+Add one workflow file and one API key secret. On every new PR and every push, a GitHub Action (or GitLab CI job) runs the same locked-down analysis as the helper and posts the guide as one PR comment, updated in place. It's the same comment **Share with team** posts, so teammates' panels pick it up instantly.
+
+```yaml
+# .github/workflows/pr-atlas.yml
+name: PR Atlas
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: pr-atlas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: icevita/pr-atlas/ci@v3.14.0
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+Two ways to give your team guides:
+
+| | **Share with team** | **PR Atlas for Teams** |
+|---|---|---|
+| Who runs the AI | One reviewer with the helper, on their subscription | Your CI on every PR, with the repository's API key |
+| Teammates need | The extension | The extension |
+| When | When someone clicks Share | Automatically, on open and on every push |
+| Platforms | GitHub | GitHub and GitLab |
+
+Know the tradeoffs: **the repository owner pays API prices for every run**, and **the PR's code is sent to the AI provider (Anthropic, OpenAI or GitHub) from the CI runner** under your key's terms. PRs from forks and Dependabot are skipped, because GitHub doesn't give them secrets. Setup for GitHub and GitLab, all options, costs and the safety model: [ci/README.md](ci/README.md).
+
 ## How it works, in short
 
 1. The extension downloads the PR's diff with your existing GitHub or GitLab login and builds a quick outline in under a second (imports, calls, repeated edits, generated files).
@@ -116,7 +155,7 @@ It uses your existing subscription, not API billing. A typical run takes 1 to 5 
 
 ## Privacy and safety
 
-- **No PR Atlas server, no analytics, no tracking.** The extension talks only to GitHub or GitLab. The helper talks only to them (git, `gh`) and to your AI provider (Anthropic, OpenAI or GitHub) through your own CLI and account.
+- **No PR Atlas server, no analytics, no tracking.** The extension talks only to GitHub or GitLab (and, for public GitHub repos, GitHub's public API to read team guides). The helper talks only to them (git, `gh`) and to your AI provider (Anthropic, OpenAI or GitHub) through your own CLI and account.
 - PR code is treated as untrusted: the AI runs read-only, can't read your `~/.ssh`, `~/.aws`, Keychains and similar, and repo settings or hooks committed in the PR are never loaded.
 - Your own working copies are never touched.
 

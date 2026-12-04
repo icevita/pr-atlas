@@ -54,11 +54,11 @@ function sourceLine() {
     u.turns ? u.turns + ' steps · ' + Math.round((u.in || 0) / 1000) + 'k tokens read · ' + Math.round((u.out || 0) / 1000) + 'k written' : '', u.model ? 'Model: ' + u.model : '',
     u.tightened ? u.tightened + ' long notes shortened by a quick second pass' : ''].filter(Boolean).join('\n');
   const sh = S.cache.shared;
-  const lead = sh ? 'Shared by ' + (sh.by ? '@' + sh.by : 'a teammate') + (sh.byAuthor ? ' (the PR’s author)' : '') + (sh.at ? ' · ' + ago(Date.parse(sh.at)) : '') : aiName(u.agent || 'claude') + ' read ' + where + (bits.length ? ' · ' + bits.join(' · ') : '');
+  const lead = sh ? (sh.ci ? 'Team guide · made in CI with ' + sh.ci : 'Shared by ' + (sh.by ? '@' + sh.by : 'a teammate') + (sh.byAuthor ? ' (the PR’s author)' : '')) + (sh.at ? ' · ' + ago(Date.parse(sh.at)) : '') : aiName(u.agent || 'claude') + ' read ' + where + (bits.length ? ' · ' + bits.join(' · ') : '');
   return h('div', { class: 'pa-src-wrap' },
-    h('div', { class: 'pa-src' + (old ? ' warn' : ''), title: tip }, svgIcon('spark'),
+    h('div', { class: 'pa-src' + (old ? ' warn' : ''), title: sh && sh.ci ? TEAMS + ': this repository’s CI made this guide with its own AI key and posted it on the PR. Nothing ran on your computer.' : tip }, svgIcon('spark'),
       h('span', { class: 'pa-grow' }, lead, sh && sh.url ? [' · ', h('a', { href: sh.url, target: '_blank', rel: 'noopener', class: 'pa-ref' }, 'comment')] : '', old && !sh ? '. Made with an older prompt: re-run for shorter, sharper notes.' : ''),
-      h('button', { class: 'pa-link-btn', title: 'Analyze the PR again from scratch (C)', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')),
+      sh && sh.ci && S.claude.status !== 'ok' ? '' : h('button', { class: 'pa-link-btn', title: 'Analyze the PR again from scratch (C)', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')),
     S.stale || sh || !isGitHub() ? '' : h('div', { class: 'pa-share-row' },
       S.cache.sharedUrl ? h('a', { class: 'pa-ref', href: S.cache.sharedUrl, target: '_blank', rel: 'noopener' }, '✓ Shared on the PR') : '',
       h('button', { class: 'pa-link-btn', title: 'Post this guide as a comment so teammates can use it without running their AI', onclick: () => openShare() }, S.cache.sharedUrl ? 'Update shared comment' : 'Share with team')));
@@ -126,16 +126,20 @@ function preAnalysis() {
       h('ul', { class: 'pa-log', 'aria-live': 'polite' }, ...logItems(job)),
       h('p', { class: 'pa-sub' }, expectLine() + ' It keeps going if you close the panel, and the result is saved.'),
       h('button', { class: 'pa-btn sm', onclick: () => cancelJob(job) }, 'Stop')));
-  } else if (S.claude.status === 'checking' || S.claude.status === 'unknown') box.append(waitBox('Connecting to the PR Atlas helper…'));
-  else if (S.claude.status !== 'ok') box.append(setupCard());
-  else if (S.atlasError) box.append(errorBox(aiName() + ' could not finish', S.atlasError, 'Try again', () => runAtlas({ fresh: true })));
-  else if (S.sharedOld) { const o = S.sharedOld, who = o.shared.by ? '@' + o.shared.by : 'A teammate';
-    box.append(h('div', { class: 'pa-card' }, h('h3', {}, o.shared.byAuthor ? who + ', who opened this PR, shared a guide' : who + ' shared a guide'),
-      h('p', {}, o.shared.byAuthor
+  }
+  else if (S.sharedOld) { const o = S.sharedOld, who = o.shared.by ? '@' + o.shared.by : 'A teammate', ai = S.claude.status === 'ok';
+    box.append(h('div', { class: 'pa-card' }, h('h3', {}, o.shared.ci ? 'Your team’s CI made a guide' : o.shared.byAuthor ? who + ', who opened this PR, shared a guide' : who + ' shared a guide'),
+      h('p', {}, o.shared.ci
+        ? 'It is for an earlier version of this PR; CI updates it after new commits. Open it now (files changed since are marked), or wait for the update.'
+        : o.shared.byAuthor
         ? 'Their own PR Atlas made it. Use it, or have your own AI read the PR, so the person who wrote the code is not the one telling you what to skip.' + (o.match ? '' : ' It is also for an earlier version of this PR.')
         : 'It was made for an earlier version of this PR. Open it and update it for the new commits, or analyze this version from scratch.'),
-      h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn primary', onclick: () => useSharedOld() }, o.shared.byAuthor ? 'Use their guide' : 'Open their guide'),
-        h('button', { class: 'pa-btn', onclick: () => { S.sharedOld = null; runAtlas(); } }, svgIcon('spark'), o.shared.byAuthor ? 'Analyze it myself' : 'Analyze from scratch')))); }
+      h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn primary', onclick: () => useSharedOld() }, o.shared.byAuthor ? 'Use their guide' : 'Open the guide'),
+        ai ? h('button', { class: 'pa-btn', onclick: () => { S.sharedOld = null; runAtlas(); } }, svgIcon('spark'), o.shared.byAuthor ? 'Analyze it myself' : 'Analyze from scratch') : '')));
+    if (!ai && S.claude.status !== 'checking' && S.claude.status !== 'unknown') box.append(h('p', { class: 'pa-pre-note' }, 'No AI connected on this computer. Guides your team posts on PRs open here anyway.')); }
+  else if (S.claude.status === 'checking' || S.claude.status === 'unknown') box.append(waitBox('Connecting to the PR Atlas helper…'));
+  else if (S.claude.status !== 'ok') box.append(setupCard());
+  else if (S.atlasError) box.append(errorBox(aiName() + ' could not finish', S.atlasError, 'Try again', () => runAtlas({ fresh: true })));
   else box.append(h('div', { class: 'pa-card' }, h('h3', {}, 'Find the main ideas'),
     h('p', {}, aiName() + ' reads a full checkout of the repository and splits this PR into the few ideas that matter, with the exact lines to look at for each.'),
     h('p', { class: 'pa-sub' }, expectLine(true)),
@@ -155,8 +159,11 @@ function setupCard() {
     h('ol', { class: 'pa-steps-ol' },
       claudeStep(),
       h('li', {}, installWhere, installCmd())),
-    h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'));
+    h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'),
+    h('p', { class: 'pa-sub pa-teams-note' }, 'No AI of your own? With ', h('a', { href: TEAMS_URL, target: '_blank', rel: 'noopener', class: 'pa-ref' }, TEAMS),
+      ' your repository’s CI makes the guide for every PR, and it opens here with no setup.'));
 }
+const TEAMS = 'PR Atlas for Teams', TEAMS_URL = 'https://icevita.github.io/pr-atlas/#teams';
 function stepName(id) {
   const v = S.view, it = item(id), ch = v.chapterOf.get(id);
   if (it.group) return 'Skim · ' + it.title;

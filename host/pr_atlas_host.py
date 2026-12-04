@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.13.1"
+VERSION = "3.14.0"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 WINDOWS = os.name == "nt"
@@ -198,6 +198,9 @@ def claude_flags(claude, env):
     return _help_cache[claude]
 
 
+EXTRA_DENY = ()  # more paths the AI may never read (CI adds its runner's temp and tool folders)
+
+
 def isolation_flags(help_text, read_dirs):
     """Flags that keep a run from picking up configuration from the PR's checkout and from reading
     files outside the run folder and the checkout. Claude runs inside attacker-controlled code."""
@@ -212,7 +215,7 @@ def isolation_flags(help_text, read_dirs):
     if read_dirs:
         # only reads inside these folders are pre-approved; anything else needs a permission nobody can grant in -p mode
         out += ["--allowedTools"] + ["Read(%s/**)" % claude_abs(d) for d in read_dirs] + ["Grep", "Glob"]
-    out += ["--disallowedTools"] + ["%s(%s)" % (t, p) for t in ("Read", "Grep", "Glob") for p in SECRET_DIRS]
+    out += ["--disallowedTools"] + ["%s(%s)" % (t, p) for t in ("Read", "Grep", "Glob") for p in SECRET_DIRS + SYSTEM_DIRS + EXTRA_DENY]
     return out
 
 
@@ -226,6 +229,10 @@ SECRET_DIRS = ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.config/**", "~/.netr
                # Windows (our cache is in AppData/Local/PR-Atlas, so only the sensitive parts of Local are listed)
                "~/AppData/Roaming/**", "~/AppData/Local/Google/**", "~/AppData/Local/Microsoft/**",
                "~/AppData/Local/BraveSoftware/**", "~/AppData/Local/GitHub CLI/**", "~/AppData/Local/Packages/**")
+
+
+# a process's environment (API keys) and system state, on Linux and CI runners
+SYSTEM_DIRS = ("//proc/**", "//sys/**", "//dev/**")
 
 
 def claude_abs(d):
@@ -659,6 +666,16 @@ def gh_json(args, env, body=None, timeout=60):
 TRUSTED_ASSOC = {"OWNER", "MEMBER", "COLLABORATOR"}
 
 
+CI_BOTS = {"github-actions[bot]"}  # only workflows of the repository itself can post as this bot
+
+
+def trusted_comment(c):
+    login = (c.get("user") or {}).get("login")
+    if not login:
+        return False
+    return c.get("author_association") in TRUSTED_ASSOC or (login in CI_BOTS and "<!-- pr-atlas-ci:v1 -->" in (c.get("body") or ""))
+
+
 def atlas_comments(owner, repo, number, env, trusted_only=False):
     found = []
     author = None
@@ -669,7 +686,7 @@ def atlas_comments(owner, repo, number, env, trusted_only=False):
         for c in batch:
             if "<!-- pr-atlas-data:v1" not in (c.get("body") or ""):
                 continue
-            if trusted_only and (c.get("author_association") not in TRUSTED_ASSOC or not (c.get("user") or {}).get("login")):
+            if trusted_only and not trusted_comment(c):
                 continue  # people outside the repository's team never supply a guide
             # the PR's author may share one too, but the panel asks before using it (they wrote the code under review)
             c["_byAuthor"] = bool(author) and (c.get("user") or {}).get("login") == author
@@ -690,12 +707,12 @@ def code_span(p):
     return "`%s`" % p.replace("<", "&lt;").replace(">", "&gt;")
 
 
-def comment_markdown(atlas, head):
+def comment_markdown(atlas, head, ci=None):
     ideas = atlas.get("ideas") or []
     close = sum(len(i.get("files") or []) for i in ideas)
     glance = sum(len(i.get("also") or []) for i in ideas)
     skim = sum(len(g.get("paths") or []) for g in atlas.get("skim") or [])
-    out = ["<!-- pr-atlas:v1 -->", "### PR Atlas review guide", ""]
+    out = ["<!-- pr-atlas:v1 -->"] + (["<!-- pr-atlas-ci:v1 -->"] if ci else []) + ["### PR Atlas review guide", ""]
     if atlas.get("summary"):
         out += [one_line(atlas["summary"], 600), ""]
     out.append("**%d idea%s** · %d files to read closely · %d to glance at · %d to skim%s" % (
@@ -713,36 +730,67 @@ def comment_markdown(atlas, head):
         out.append("")
     if atlas.get("skim"):
         out.append("**Skim:** " + "; ".join("%s (%d)" % (one_line(g.get("title"), 80), len(g.get("paths") or [])) for g in atlas["skim"]))
-    out += ["", "</details>", "", "<sub>Shared from PR Atlas. Teammates with the extension get the interactive guide from this comment; their review ticks stay their own.</sub>"]
+    if ci:
+        foot = ("<sub>Made in CI by [%s](%s) with %s. Open this PR with the [PR Atlas extension](%s) for the interactive "
+                "guide: no AI or setup needed on your computer.</sub>") % (
+                    TEAMS_NAME, TEAMS_URL, one_line(ci.get("agent") or "AI", 60), STORE_URL)
+    else:
+        foot = "<sub>Shared from PR Atlas. Teammates with the extension get the interactive guide from this comment; their review ticks stay their own.</sub>"
+    out += ["", "</details>", "", foot]
     return "\n".join(out)
 
 
-def share(payload):
-    env = env_for_tools()
-    owner, repo, number = pr_ref(payload.get("pr") or {})
+TEAMS_NAME = "PR Atlas for Teams"
+TEAMS_URL = "https://icevita.github.io/pr-atlas/#teams"
+STORE_URL = "https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"
+META_KEEP = ("head", "repo", "generatedAt", "prompt", "seconds", "agent", "ci")
+
+
+def share_body(payload, ci=None, limit=COMMENT_LIMIT):
+    """The comment that carries a guide: readable summary + the full guide (gzip, base64) in an HTML comment.
+    Used by Share with team (the helper, your own gh) and by PR Atlas for Teams (CI, see ci/pr_atlas_ci.py)."""
     atlas = dict(payload.get("atlas") or {})
     if not atlas.get("ideas"):
         raise RuntimeError("There is no guide to share yet.")
     meta = atlas.get("_meta") or {}
     if payload.get("files"):  # same checks as a fresh run: known paths only, no extra fields
         atlas = validate("atlas", atlas, {"files": payload.get("files") or [], "groups": payload.get("groups") or []})
-    atlas["_meta"] = {k: meta.get(k) for k in ("head", "repo", "generatedAt", "prompt", "seconds") if meta.get(k) is not None}
+    atlas["_meta"] = {k: meta.get(k) for k in META_KEEP if meta.get(k) is not None}
     data = {"v": 1, "diffKey": payload.get("diffKey"), "fps": payload.get("fps") or {}, "atlas": atlas}
+    if ci:
+        data["ci"] = {k: ci[k] for k in ("agent", "model", "kind") if ci.get(k)}
 
     def build(d):
         blob = base64.b64encode(gzip.compress(json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode(), 9)).decode()
         blob = "\n".join(blob[i:i + 120] for i in range(0, len(blob), 120))
-        return comment_markdown(d["atlas"], atlas["_meta"].get("head")) + "\n\n<!-- pr-atlas-data:v1\n" + blob + "\n-->\n"
+        return comment_markdown(d["atlas"], atlas["_meta"].get("head"), ci) + "\n\n<!-- pr-atlas-data:v1\n" + blob + "\n-->\n"
 
     body = build(data)
-    if len(body) > COMMENT_LIMIT:
+    if len(body) > limit:
         data["atlas"]["edges"] = []
         body = build(data)
-    if len(body) > COMMENT_LIMIT:
+    if len(body) > limit:
         data["fps"] = {}
         body = build(data)
-    if len(body) > COMMENT_LIMIT:
-        raise RuntimeError("This guide is too large for one GitHub comment.")
+    if len(body) > limit:
+        raise RuntimeError("This guide is too large for one comment.")
+    return body
+
+
+def read_body(body):
+    """The guide data inside a PR Atlas comment, or None."""
+    m = DATA_RE.search(body or "")
+    if not m:
+        return None
+    z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    raw = z.decompress(base64.b64decode(re.sub(r"\s+", "", m.group(1))), 8 * 1024 * 1024)
+    return json.loads(raw)
+
+
+def share(payload):
+    env = env_for_tools()
+    owner, repo, number = pr_ref(payload.get("pr") or {})
+    body = share_body(payload)
     me = (gh_json(["user"], env) or {}).get("login")
     mine = [c for c in atlas_comments(owner, repo, number, env) if (c.get("user") or {}).get("login") == me]
     req = json.dumps({"body": body})
@@ -764,15 +812,14 @@ def shared(payload):
         if not m:
             continue
         try:
-            z = zlib.decompressobj(16 + zlib.MAX_WBITS)
-            raw = z.decompress(base64.b64decode(re.sub(r"\s+", "", m.group(1))), 8 * 1024 * 1024)
-            d = json.loads(raw)
+            d = read_body(c.get("body"))
             atlas = validate("atlas", d.get("atlas") or {}, {"files": payload.get("files") or [], "groups": payload.get("groups") or []})
         except Exception as e:
             log("shared guide unreadable", c.get("html_url"), repr(e))
             continue
         found = {"found": True, "atlas": atlas, "match": bool(want) and d.get("diffKey") == want, "fps": d.get("fps") or {},
-                 "by": (c.get("user") or {}).get("login"), "url": c.get("html_url"), "at": c.get("updated_at"), "byAuthor": bool(c.get("_byAuthor"))}
+                 "by": (c.get("user") or {}).get("login"), "url": c.get("html_url"), "at": c.get("updated_at"), "byAuthor": bool(c.get("_byAuthor")),
+                 "ci": (str((d.get("ci") or {}).get("agent") or "AI")[:40] if (c.get("user") or {}).get("login") in CI_BOTS and isinstance(d.get("ci"), dict) else None)}
         if found["byAuthor"]:  # your own PR: your own guide needs no question
             try:
                 found["mine"] = (gh_json(["user"], env) or {}).get("login") == found["by"]
