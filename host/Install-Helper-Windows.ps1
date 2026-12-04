@@ -28,7 +28,8 @@ foreach ($try in @(@('py', '-3'), @('python'), @('python3'))) {
   $exe = Find-Cmd $try[0]
   if (-not $exe) { continue }
   try {
-    $pyArgs = @($try | Select-Object -Skip 1) + @('-c', 'import sys; print(sys.executable if sys.version_info >= (3, 8) else "")')
+    # no double quotes in the code: Windows PowerShell 5.1 drops them when it passes arguments to programs
+    $pyArgs = @($try | Select-Object -Skip 1) + @('-c', 'import sys; assert sys.version_info >= (3, 8); print(sys.executable)')
     $out = (& $exe @pyArgs 2>$null | Select-Object -Last 1)
     if (-not $out) { continue }
     $out = $out.Trim()

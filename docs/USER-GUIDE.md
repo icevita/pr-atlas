@@ -34,7 +34,7 @@ Open a plain terminal, not a Claude Code prompt, and paste the line for your sys
 |---|---|---|
 | macOS | Terminal (⌘ Space → Terminal) | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| zsh` |
 | Linux | any terminal | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| bash` |
-| Windows (beta) | PowerShell | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
+| Windows | PowerShell | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
 
 It downloads PR Atlas to `~/PR-Atlas` (`%USERPROFILE%\PR-Atlas` on Windows), or updates it, and runs the helper installer from there. This works for both the Chrome Web Store version and an unpacked folder, and the panel's setup card shows the command for your system.
 
@@ -53,7 +53,7 @@ It also records your `PATH` so Chrome can find `claude`, `codex`, `copilot`, `gi
 
 To remove it: `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` (macOS), `bash ~/PR-Atlas/host/uninstall-linux.sh` (Linux), or `powershell -ExecutionPolicy Bypass -File "$HOME\PR-Atlas\host\Uninstall-Helper-Windows.ps1"` (Windows).
 
-Linux: Snap and Flatpak browsers can't start local helpers; use a .deb/.rpm build. Windows support is in beta.
+Linux: Snap and Flatpak browsers can't start local helpers; use a .deb/.rpm build.
 
 ### 3. GitLab (optional)
 **gitlab.com** works out of the box: open a merge request's **Changes** tab and click the PR Atlas icon. For **self-hosted GitLab**, open Settings → **Self-hosted GitLab**, enter your server (for example `https://gitlab.example.com`) and press **Add**; Chrome asks once to let PR Atlas read pages there. The helper clones with your normal git credentials (Keychain or a credential helper), fetching `refs/merge-requests/N/head`; if that fails it works from the diff only.

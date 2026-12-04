@@ -224,7 +224,7 @@ class ClaudeRun(unittest.TestCase):
         self.assertEqual(cmd[i + 1], "user")
         self.assertIn('"disableAllHooks": true', " ".join(cmd))
         self.assertNotIn("Read", cmd, "Read is not pre-approved on every path")
-        self.assertTrue(any(c.startswith("Read(/") and str(self.wt.resolve()) in c for c in cmd))
+        self.assertTrue(any(c == "Read(%s/**)" % self.h.claude_abs(self.wt) for c in cmd))
 
     def test_old_cli_falls_back_to_diff_only(self):
         data, cmd, cwd = self.run_with("--tools --add-dir")
@@ -767,6 +767,7 @@ class CrossPlatform(unittest.TestCase):
         m.os = type("O", (), {"path": type("P", (), {"splitdrive": staticmethod(lambda p: (p[:2], p[2:]) if p[1:2] == ":" else ("", p))})})
         self.assertEqual(m.claude_abs(r"C:\Users\Jane Doe\AppData\Local\PR-Atlas\Cache\runs\x"), "//c/Users/Jane Doe/AppData/Local/PR-Atlas/Cache/runs/x")
 
+    @unittest.skipIf(os.name == "nt", "POSIX paths")
     def test_claude_rules_on_posix(self):
         m = load()
         self.assertEqual(m.claude_abs("/tmp"), "/" + str(Path("/tmp").resolve()))
@@ -795,7 +796,7 @@ class CrossPlatform(unittest.TestCase):
     def test_codex_on_windows_reads_its_package_not_all_of_appdata(self):
         m = load()
         m.WINDOWS = True
-        home = Path(tempfile.mkdtemp())
+        home = Path(tempfile.mkdtemp()).resolve()  # resolve: Windows temp folders can be 8.3 short names
         m.HOME = home
         pkg = home / "AppData" / "Roaming" / "npm" / "node_modules" / "@openai" / "codex" / "bin"
         pkg.mkdir(parents=True)
@@ -842,6 +843,7 @@ class CrossPlatform(unittest.TestCase):
         self.assertTrue(flags[0] & 0x01000000 and flags[0] & 0x08000000 and flags[0] & 0x200)
         self.assertEqual(flags[1], 0x08000000 | 0x200)
 
+    @unittest.skipIf(os.name == "nt", "POSIX only")
     def test_posix_worker_gets_its_own_session(self):
         m = load()
         seen = {}

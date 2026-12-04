@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.13.0"
+VERSION = "3.13.1"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 WINDOWS = os.name == "nt"
@@ -1328,7 +1328,8 @@ def describe_command(cmd, root):
     d = describe_access(c)
     if d:
         return d
-    c = c.replace(str(root) + os.sep, "").replace(str(root) + "/", "")
+    for r in {str(root), Path(root).as_posix()}:  # C:\\repo\\x or C:/repo/x
+        c = c.replace(r + os.sep, "").replace(r + "/", "")
     m = re.match(r"^\s*(rg|grep|git grep)\b.*?(?:-e\s+)?(['\"])(.+?)\2", c)
     if m:
         return "Searching for “%s”" % m.group(3)[:60]
@@ -1522,7 +1523,7 @@ def codex_permissions(codex, read_dirs):
             fs[str(d)] = "read"
     for d in read_dirs:
         fs[str(Path(d).resolve())] = "read"
-    fs[str(Path(os.environ.get("CODEX_HOME") or (HOME / ".codex")))] = "deny"
+    fs[str(Path(os.environ.get("CODEX_HOME") or (HOME / ".codex")).resolve())] = "deny"
     return "permissions.pratlas.filesystem={" + ", ".join("%s=%s" % (json.dumps(k), json.dumps(v)) for k, v in fs.items()) + "}"
 
 
@@ -1935,7 +1936,9 @@ def main():
             except (OSError, ValueError, AttributeError):
                 pass
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
-        print(json.dumps(ping(), indent=2))
+        r = ping()
+        r["helper"] = os.path.abspath(__file__)  # which copy the launcher runs (the extension folder's, normally)
+        print(json.dumps(r, indent=2))
         return
     if len(sys.argv) > 2 and sys.argv[1] == "--worker":
         worker_main(sys.argv[2])

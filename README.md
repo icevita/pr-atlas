@@ -80,7 +80,7 @@ Run the command once to sign in. With more than one installed, pick in Settings 
 |---|---|---|
 | macOS | Terminal (`⌘ Space`, type **Terminal**) | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| zsh` |
 | Linux | any terminal | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| bash` |
-| Windows (beta) | PowerShell (Start menu, type **PowerShell**) | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
+| Windows | PowerShell (Start menu, type **PowerShell**) | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
 
 It ends with a self-test: `"type": "pong"` with your AI's version means the helper works. Linux and Windows need Python 3.8+ (`python3`; on Windows from [python.org](https://www.python.org/downloads/windows/) or `winget install Python.Python.3.12`) and `git`. Nothing needs admin rights.
 
@@ -103,7 +103,7 @@ Updates are one click: when a new version is on GitHub, the settings gear in the
 To remove PR Atlas completely, run the Remove command, then remove the extension in `chrome://extensions`.
 
 > **Linux notes:** use Chrome, Chromium or Brave from a .deb/.rpm or the vendor's repo. Snap and Flatpak browsers run in a sandbox that can't start local helpers.
-> **Windows is in beta:** the helper and installer are tested automatically but have had little real-world use yet. If something fails, please [open an issue](https://github.com/icevita/pr-atlas/issues) with the installer output.
+> **Windows:** every change is tested on a real Windows machine in CI (the one-line installer, the helper, and Chrome talking to it). If something fails on your PC, please [open an issue](https://github.com/icevita/pr-atlas/issues) with the installer output.
 
 ## How it works, in short
 

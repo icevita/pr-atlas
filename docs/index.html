@@ -268,7 +268,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 <section class="band alt" id="install"><div class="wrap install">
   <div>
     <h2>Set up free in about a minute</h2>
-    <p class="req">Needs a Mac, Linux or Windows computer (Windows in beta), Chrome 116+ (or Brave, Edge, Arc), and one AI coding CLI signed in: <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://developers.openai.com/codex/cli">Codex</a> or <a href="https://docs.github.com/copilot/how-tos/copilot-cli">Copilot CLI</a> (Codex and Copilot are in beta). The GitHub CLI is optional, for private repos.</p>
+    <p class="req">Needs a Mac, Linux or Windows computer Chrome 116+ (or Brave, Edge, Arc), and one AI coding CLI signed in: <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://developers.openai.com/codex/cli">Codex</a> or <a href="https://docs.github.com/copilot/how-tos/copilot-cli">Copilot CLI</a> (Codex and Copilot are in beta). The GitHub CLI is optional, for private repos.</p>
     <ol class="steps">
       <li><a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add PR Atlas to Chrome</b></a> from the Chrome Web Store.</li>
       <li>Make sure Claude Code, Codex or Copilot CLI is installed and signed in (the <b>claude</b>, <b>codex</b> or <b>copilot</b> command; desktop apps alone don't add it). With more than one, pick in Settings.</li>
@@ -280,7 +280,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
     <div class="os-tabs" role="tablist" aria-label="Your system">
       <button type="button" role="tab" data-os="mac" aria-selected="true">macOS</button>
       <button type="button" role="tab" data-os="linux" aria-selected="false">Linux</button>
-      <button type="button" role="tab" data-os="windows" aria-selected="false">Windows <small>beta</small></button>
+      <button type="button" role="tab" data-os="windows" aria-selected="false">Windows</button>
     </div>
     <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy" aria-live="polite">Copy</button></div>
     <p class="trust"><a id="src" href="https://github.com/icevita/pr-atlas/blob/main/install.sh">Read <span id="srcname">install.sh</span></a> before you run it. To remove the helper later: <code id="rm">zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command</code></p>
@@ -294,7 +294,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 <section class="band oss"><div class="wrap">
   <div>
     <h2>Free and open source</h2>
-    <p>PR Atlas is Apache-2.0 licensed. Fork it, improve it, use it at work. Contributions are welcome, especially Linux and Windows installers.</p>
+    <p>PR Atlas is Apache-2.0 licensed. Fork it, improve it, use it at work. Contributions are welcome, especially testing the Windows helper.</p>
     <p>If it saves you an afternoon of review, sponsoring keeps it going.</p>
   </div>
   <div class="cta">
@@ -331,7 +331,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
     linux: { cmd: 'curl -fsSL ' + RAW + 'install.sh | bash', file: 'install.sh', where: 'a terminal', key: ['Alt+Shift+A', 'Alt Shift A'],
              rm: 'bash ~/PR-Atlas/host/uninstall-linux.sh', note: 'Needs python3 and git. Use Chrome, Chromium or Brave from a .deb/.rpm: Snap and Flatpak browsers can\'t start local helpers.' },
     windows: { cmd: 'irm ' + RAW + 'install.ps1 | iex', file: 'install.ps1', where: 'PowerShell (Start menu, type PowerShell)', key: ['Alt+Shift+A', 'Alt Shift A'],
-               rm: 'powershell -ExecutionPolicy Bypass -File "$HOME\\PR-Atlas\\host\\Uninstall-Helper-Windows.ps1"', note: 'Windows support is in beta. Needs Python 3.8+ (python.org or winget install Python.Python.3.12) and Git for Windows. No admin rights needed.' },
+               rm: 'powershell -ExecutionPolicy Bypass -File "$HOME\\PR-Atlas\\host\\Uninstall-Helper-Windows.ps1"', note: 'Needs Python 3.8+ (python.org or winget install Python.Python.3.12) and Git for Windows. No admin rights needed.' },
   };
   const $ = id => document.getElementById(id), tabs = document.querySelectorAll('.os-tabs button');
   const pick = os => {

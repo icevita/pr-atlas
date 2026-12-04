@@ -1,0 +1,122 @@
+# Runs the Windows helper for real on a GitHub-hosted Windows machine:
+# the one-line installer, the helper tests, and a Chrome -> native messaging -> helper -> AI round trip
+# (the AI is a stand-in script behind an npm-style claude.cmd shim).
+name: Windows helper
+on:
+  push:
+    branches: [main, ci/windows-test]
+    paths: [host/**, install.ps1, tests/**, src/**, manifest.json, .github/workflows/windows-helper.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PR_ATLAS_BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools on the runner
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          python --version; py -0p; node --version; git --version
+          Get-Command claude, codex, copilot -ErrorAction SilentlyContinue | Format-Table Name, Source
+
+      - name: Stand-in Claude Code behind an npm-style shim
+        shell: powershell
+        run: |
+          $npm = Join-Path $env:APPDATA 'npm'
+          $pkg = Join-Path $npm 'node_modules\fake-claude'
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Copy-Item tests\windows\fake-claude.js (Join-Path $pkg 'cli.js')
+          # the shape npm's cmd-shim writes
+          $shim = @(
+            '@ECHO off', 'GOTO start', ':find_dp0', 'SET dp0=%~dp0', 'EXIT /b', ':start', 'SETLOCAL', 'CALL :find_dp0', '',
+            'IF EXIST "%dp0%\node.exe" (', '  SET "_prog=%dp0%\node.exe"', ') ELSE (', '  SET "_prog=node"', '  SET PATHEXT=%PATHEXT:;.JS;=;%', ')', '',
+            'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_modules\fake-claude\cli.js" %*'
+          ) -join "`r`n"
+          [IO.File]::WriteAllText((Join-Path $npm 'claude.cmd'), $shim + "`r`n")
+          $u = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ("$u" -notlike "*$npm*") { [Environment]::SetEnvironmentVariable('Path', "$npm;$u", 'User') }  # as npm's installer does
+          & (Join-Path $npm 'claude.cmd') --version
+
+      - name: One-line install (Windows PowerShell 5.1, folder with a space, Cyrillic and parentheses)
+        shell: powershell
+        run: |
+          $env:PR_ATLAS_DIR = Join-Path $HOME ('PR Atlas ' + [string]::new([char[]](0x0422, 0x0435, 0x0441, 0x0442)) + ' (x86)')
+          irm "https://raw.githubusercontent.com/icevita/pr-atlas/$env:PR_ATLAS_BRANCH/install.ps1" | iex
+          if (-not (Test-Path -LiteralPath (Join-Path $env:PR_ATLAS_DIR 'manifest.json'))) { throw 'install.ps1 did not create the folder' }
+
+      - name: Install again (update path)
+        shell: powershell
+        run: |
+          $env:PR_ATLAS_DIR = Join-Path $HOME ('PR Atlas ' + [string]::new([char[]](0x0422, 0x0435, 0x0441, 0x0442)) + ' (x86)')
+          irm "https://raw.githubusercontent.com/icevita/pr-atlas/$env:PR_ATLAS_BRANCH/install.ps1" | iex
+
+      - name: Registration, launcher and self-test
+        shell: powershell
+        run: |
+          foreach ($k in 'Google\Chrome', 'Microsoft\Edge', 'BraveSoftware\Brave-Browser', 'Chromium') {
+            $v = (Get-Item "HKCU:\Software\$k\NativeMessagingHosts\com.pratlas.claude").GetValue('')
+            "$k -> $v"
+          }
+          $manifest = Get-Content -Raw -LiteralPath $v | ConvertFrom-Json
+          $manifest | Format-List
+          Get-Content -LiteralPath $manifest.path
+          $out = & $manifest.path --self-test | Out-String
+          $out
+          if ($out -notmatch '"claude": "9.9.9"') { throw 'self-test did not find the stand-in claude through its shim' }
+          $dir = Join-Path $HOME ('PR Atlas ' + [string]::new([char[]](0x0422, 0x0435, 0x0441, 0x0442)) + ' (x86)')
+          $helper = ($out | ConvertFrom-Json).helper
+          if ($helper -ne (Join-Path $dir 'host\pr_atlas_host.py')) { throw "the launcher ran $helper, not the copy in the extension folder" }
+          'launcher runs the helper inside the extension folder (non-ASCII path OK)'
+
+      - name: Helper tests (Python, on Windows)
+        shell: pwsh
+        run: python -I -B -W ignore tests/test_host.py
+
+      - name: Extension tests (Node)
+        shell: pwsh
+        run: node --test "tests/*.test.js"
+
+      - name: Chrome + extension + helper round trip
+        shell: pwsh
+        run: |
+          $dir = Join-Path $HOME ('PR Atlas ' + [string]::new([char[]](0x0422, 0x0435, 0x0441, 0x0442)) + ' (x86)')
+          Set-Location $env:RUNNER_TEMP
+          npm i --no-save --no-package-lock --silent playwright@1 | Out-Null
+          $line = npx --yes @puppeteer/browsers install chrome@stable --path "$env:RUNNER_TEMP\cft" | Select-Object -Last 1
+          $chrome = $line.Substring($line.IndexOf(' ') + 1).Trim()
+          "Chrome for Testing: $chrome"
+          # Chrome for Testing may read its own registry branch; point it at the manifest the installer wrote
+          $man = Join-Path $env:LOCALAPPDATA 'PR-Atlas\com.pratlas.claude.json'
+          foreach ($k in 'Software\Google\Chrome for Testing') {
+            $r = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$k\NativeMessagingHosts\com.pratlas.claude"); $r.SetValue('', $man); $r.Close()
+          }
+          node "$env:GITHUB_WORKSPACE\tests\windows\e2e.mjs" $chrome $dir "$env:RUNNER_TEMP\profile"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # the cancelled run's AI process must be gone (taskkill /T on the worker tree)
+          $slow = Join-Path $HOME 'fake-claude-slow.pid'
+          if (-not (Test-Path $slow)) { throw 'the slow run never reached the AI' }
+          $id = [int](Get-Content $slow)
+          if (Get-Process -Id $id -ErrorAction SilentlyContinue) { throw "cancel left the AI process $id running" }
+          'cancel stopped the AI process tree'
+          Get-Content (Join-Path $HOME 'fake-claude-calls.jsonl') -TotalCount 1
+
+      - name: Uninstall
+        shell: powershell
+        run: |
+          $dir = Join-Path $HOME ('PR Atlas ' + [string]::new([char[]](0x0422, 0x0435, 0x0441, 0x0442)) + ' (x86)')
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'host\Uninstall-Helper-Windows.ps1')
+          if (Test-Path 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.pratlas.claude') { throw 'registry key still there' }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'PR-Atlas\pr-atlas-host.cmd')) { throw 'launcher still there' }
+
+      - name: Helper logs
+        if: always()
+        shell: pwsh
+        run: |
+          $c = Join-Path $env:LOCALAPPDATA 'PR-Atlas\Cache'
+          Get-ChildItem -Recurse -Include host.log, worker.log, error.json $c -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ -Tail 60 }
