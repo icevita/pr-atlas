@@ -10,6 +10,11 @@ export const h = (tag, attrs = {}, ...kids) => {
     else e.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  // clickable rows that are not buttons still get keyboard focus and Enter (Space stays the review shortcut)
+  if (attrs && attrs.onclick && tag !== 'button' && tag !== 'a' && !attrs.role) {
+    e.setAttribute('role', 'button'); e.tabIndex = 0;
+    e.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target === e) { ev.preventDefault(); ev.stopPropagation(); e.click(); } });
+  }
   return e;
 };
 export const kbd = k => h('kbd', {}, k);
@@ -59,12 +64,29 @@ function fallbackCopy(t) {
   const ta = h('textarea', { style: 'position:fixed;left:-9999px' }); ta.value = t; document.body.append(ta); ta.select();
   try { document.execCommand('copy'); } catch {} ta.remove();
 }
-export function showModal(content) { ui.modal.replaceChildren(content); ui.modal.hidden = false; }
-export function closeModal() { if (ui.modal) { ui.modal.hidden = true; ui.modal.replaceChildren(); } }
+// modals are dialogs: focus moves in, Tab stays inside, and focus goes back where it was on close
+let modalReturn = null;
+export function showModal(content) {
+  modalReturn = ui.modal.hidden ? (ui.wrap.getRootNode().activeElement || null) : modalReturn;
+  ui.modal.replaceChildren(content); ui.modal.hidden = false;
+  ui.modal.setAttribute('role', 'dialog'); ui.modal.setAttribute('aria-modal', 'true');
+  const t = content.querySelector('h2, h3'); if (t) { t.id = t.id || 'pa-modal-t'; ui.modal.setAttribute('aria-labelledby', t.id); }
+  requestAnimationFrame(() => (content.querySelector('input, textarea, select, button.primary, button') || content).focus?.());
+}
+function trapTab(e) {
+  if (e.key !== 'Tab' || !modalOpen()) return;
+  const f = [...ui.modal.querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]')].filter(x => !x.disabled && x.offsetParent !== null);
+  if (!f.length) return;
+  const act = ui.wrap.getRootNode().activeElement, first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && act === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && act === last) { e.preventDefault(); first.focus(); }
+}
+document.addEventListener('keydown', trapTab, true);
+export function closeModal() { if (ui.modal) { ui.modal.hidden = true; ui.modal.replaceChildren(); ui.modal.setAttribute('role', 'presentation'); ui.modal.removeAttribute('aria-modal'); if (modalReturn && modalReturn.isConnected) modalReturn.focus?.(); modalReturn = null; } }
 export const modalOpen = () => ui.modal && !ui.modal.hidden;
 let toastTimer;
-export function toast(msg, ms = 2600) {
-  ui.toast.textContent = msg; ui.toast.hidden = false;
+export function toast(msg, ms = 2600, action = null) {
+  ui.toast.replaceChildren(msg, action ? h('button', { class: 'pa-toast-act', onclick: () => { ui.toast.hidden = true; action.fn(); } }, action.label) : '');
+  ui.toast.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast.hidden = true; }, ms);
 }
 export const fmtElapsed = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };

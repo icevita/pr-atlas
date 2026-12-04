@@ -65,7 +65,10 @@ export function reviewAndNext() {
   setReviewed(it, true);
   const i = v.stepOf.get(it.id);
   paintReviewed(it.id);
-  if (i < v.order.length - 1) return step(1);
+  // marking viewed also ticks GitHub's checkbox: make it one keypress to take back
+  const undo = { label: 'Undo', fn: () => { setReviewed(it, false); paintReviewed(it.id); goTo(it.id); } };
+  if (i < v.order.length - 1) { toast('Marked ' + (it.name || it.title) + ' viewed', 4000, undo); return step(1); }
+
   const left = v.order.filter(id => !isReviewed(item(id)));
   if (!left.length) { toast('Everything reviewed 🎉'); showOverview(); }
   else { toast(left.length + ' step' + (left.length === 1 ? '' : 's') + ' still open. Jumping to the first.'); goTo(left[0]); }

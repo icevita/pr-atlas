@@ -3,15 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PR Atlas</title>
+<title>PR Atlas: read big pull requests main ideas first</title>
 <meta name="description" content="AI writes more code than anyone can read. PR Atlas, a free open-source Chrome extension, shows the main ideas of any GitHub pull request or GitLab merge request first and the files to read in the order the code runs.">
 <meta property="og:title" content="PR Atlas: understand any pull request, main ideas first">
 <meta property="og:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
-<meta property="og:image" content="img/github-idea.png">
+<link rel="canonical" href="https://icevita.github.io/pr-atlas/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://icevita.github.io/pr-atlas/">
+<meta property="og:site_name" content="PR Atlas">
+<meta property="og:image" content="https://icevita.github.io/pr-atlas/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PR Atlas: the main ideas of a pull request first, then the files in the order the code runs">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PR Atlas: understand any pull request, main ideas first">
+<meta name="twitter:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
+<meta name="twitter:image" content="https://icevita.github.io/pr-atlas/img/og.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PR Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Chrome","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://icevita.github.io/pr-atlas/","downloadUrl":"https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc","license":"https://www.apache.org/licenses/LICENSE-2.0"}</script>
 <link rel="icon" href="img/icon.png">
-<link rel="artifact-thumbnail" href="img/github-idea.png">
+<link rel="artifact-thumbnail" href="img/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="preload" as="image" href="img/demo-poster.webp" fetchpriority="high">
 <style>
 /* VOICE  occasion: a product launch page for developers, confident and quiet
    IDEA   the PR Atlas route itself: numbered, coloured idea stations joined by one line
@@ -46,10 +61,10 @@ h3{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
 .hero-top{}
 .free{align-self:center;color:var(--mute);font-size:15px}
 .cta{display:flex;gap:12px;flex-wrap:wrap}
-.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin:40px 0 0;padding:0;list-style:none;max-width:1180px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin:36px auto 0;padding:0;list-style:none;max-width:1180px}
 .facts li{border-top:2px solid var(--line);padding-top:10px;font-size:15px;color:var(--mute)}
 .facts b{display:block;color:var(--ink);font-size:clamp(18px,1.7vw,21px);letter-spacing:-.01em;line-height:1.2;margin-bottom:4px}
-.stage{margin-top:44px;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 40%,var(--bg2) 40%);padding-inline:max(5vw,16px);padding-bottom:clamp(40px,6vw,80px)}
+.stage{margin-top:36px;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 30%,var(--bg2) 70%);padding-inline:max(5vw,16px);padding-bottom:clamp(40px,6vw,80px)}
 .browser{max-width:1180px;margin:0 auto;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0d1117;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
 .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#161b22;border-bottom:1px solid #2a313a}
 .bar i{width:11px;height:11px;border-radius:50%;background:#3a414b}
@@ -103,12 +118,26 @@ footer{padding:28px max(5vw,16px);border-top:1px solid var(--line);color:var(--m
 footer .wrap{display:flex;gap:16px 28px;flex-wrap:wrap;align-items:center}
 footer a{color:var(--mute)}
 footer .me{margin-right:auto;color:var(--ink)}
+.skip{position:absolute;left:12px;top:-60px;z-index:10;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
+.skip:focus{top:12px}
+.eyebrow{display:inline-block;margin:0 0 16px;font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--acc2)}
+.cta-note{flex-basis:100%;margin:2px 0 0;color:var(--mute);font-size:14px}
+nav .btn{min-height:38px;padding:0 14px;font-size:14px}
+.demo{position:relative}
+.demo video{display:block;width:100%;height:auto}
+.demo .pp{position:absolute;right:12px;bottom:12px;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(13,17,23,.75);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer;backdrop-filter:blur(4px)}
+.under{max-width:1180px;margin:0 auto}
+.trust{font-size:14px;color:var(--mute);margin:-4px 0 14px}
+.trust a{color:var(--mute)}
+kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;color:var(--ink);background:var(--card)}
 @media(max-width:900px){.stats,.two{grid-template-columns:minmax(0,1fr)}.facts{margin-top:28px;grid-template-columns:repeat(2,minmax(0,1fr))}.wide,.install,.oss .wrap{grid-template-columns:minmax(0,1fr)}.stop{grid-template-columns:44px minmax(0,1fr)}.stop .shot{grid-column:2;max-width:320px}.grid3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.oss .cta{justify-content:flex-start}}
 @media(max-width:600px){nav a.l{display:none}.flow{grid-template-columns:minmax(0,1fr)}.route{gap:40px}.stop{gap:16px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:600px){nav .btn:not(.p){display:none}}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <nav><div class="wrap">
   <a class="brand" href="#top"><img src="img/icon.png" alt="">PR Atlas</a>
   <a class="l" href="#why">Why</a>
@@ -116,32 +145,40 @@ footer .me{margin-right:auto;color:var(--ink)}
   <a class="l" href="#how">How it works</a>
   <a class="l" href="#privacy">Privacy</a>
   <a class="btn" href="https://github.com/icevita/pr-atlas">GitHub</a>
+  <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
 </div></nav>
+<main id="main">
 
 <header class="band hero" id="top"><div class="wrap">
   <div class="hero-top">
+    <p class="eyebrow">Chrome extension for GitHub and GitLab pull requests</p>
     <h1>AI writes the code. You still have to understand it.</h1>
-    <p class="lead">PR Atlas turns any GitHub pull request or GitLab merge request, even a 300-file one your agent wrote overnight, into a short reading plan: the main ideas first, then the files behind each idea in the order the code runs, and what you can safely skim.</p>
+    <p class="lead">PR Atlas turns any pull request, even a 300-file one your agent wrote overnight, into a short reading plan: the main ideas first, then each idea's files in the order the code runs.</p>
     <div class="cta">
-      <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
+      <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome, free</a>
       <a class="btn" href="#install">How to set up</a>
-            <span class="free">Free and open source, with no account needed.</span>
+      <p class="cta-note">For Mac. Uses the Claude Code, Codex or Copilot CLI you already have. Open source, no account.</p>
     </div>
-    <ul class="facts">
-      <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
-      <li><b>The right order</b>Files follow the code's flow, not the alphabet</li>
-      <li><b>Your AI, your Mac</b>Claude Code, Codex or Copilot, on the plan you already have. No server, no tracking</li>
-      <li><b>Free, for good</b>Apache-2.0 licensed. Use it at work, fork it, improve it</li>
-    </ul>
   </div>
 </div></header>
 
 <div class="stage">
   <div class="browser">
     <div class="bar"><i></i><i></i><i></i><span>github.com/facebook/react/pull/18000/files</span></div>
-    <img src="img/demo.gif" width="1200" height="750" alt="Real run of PR Atlas on React pull request 18000: the panel docks beside GitHub's diff, shows three main ideas, walks the first idea file by file while GitHub scrolls to each spot, follows the page, and opens full screen">
+    <div class="demo">
+      <video id="demo" width="1200" height="750" muted loop playsinline preload="metadata" poster="img/demo-poster.webp" aria-label="Real run of PR Atlas on React pull request 18000: the panel docks beside GitHub's diff, shows three main ideas, walks the first idea file by file while GitHub scrolls to each spot, follows the page, and opens full screen">
+        <source src="img/demo.webm" type="video/webm"><source src="img/demo.mp4" type="video/mp4">
+      </video>
+      <button type="button" class="pp" id="pp" aria-controls="demo">Pause</button>
+    </div>
   </div>
   <p class="cap">A real, unedited run on <a href="https://github.com/facebook/react/pull/18000">facebook/react #18000</a> (24 files). Claude found 3 main ideas in about 80 seconds.</p>
+  <ul class="facts under">
+    <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
+    <li><b>The right order</b>Files follow the code's flow, not the alphabet</li>
+    <li><b>Your AI, your Mac</b>Claude Code, Codex or Copilot, on the plan you already have. No server, no tracking</li>
+    <li><b>Not a review bot</b>It never comments, approves or decides for you. You stay the reviewer</li>
+  </ul>
 </div>
 
 <section class="band alt" id="why"><div class="wrap">
@@ -176,21 +213,21 @@ footer .me{margin-right:auto;color:var(--ink)}
       <div><h3>Orient in one screen</h3>
         <p>A short summary of what the PR does, the one or two risks worth your attention, and the plan: how many ideas, how many files to read closely, how many to skim.</p>
         <ul><li>Press <b>Space</b> to start, or continue where you left off</li><li>Your place and ticks are saved per PR version</li></ul></div>
-      <img class="shot" src="img/panel-overview.png" width="420" height="900" alt="Overview with summary, risk, ideas and skim groups" loading="lazy">
+      <picture><source srcset="img/panel-overview.webp" type="image/webp"><img class="shot" src="img/panel-overview.png" width="420" height="900" alt="Overview with summary, risk, ideas and skim groups" loading="lazy"></picture>
     </div>
     <div class="stop">
       <div class="num" style="background:var(--vio)">2</div>
       <div><h3>Walk one idea at a time</h3>
         <p>Each idea lists its files in the order the code runs. For every file: what it does for this idea, what to check (one click copies it as a review comment), the risks, and the exact lines.</p>
         <ul><li>Click a code spot and GitHub's own diff scrolls there</li><li>Ticking a file ticks GitHub's "Viewed" too</li></ul></div>
-      <img class="shot" src="img/panel-idea.png" width="420" height="900" alt="An idea with its files in flow order and what to check" loading="lazy">
+      <picture><source srcset="img/panel-idea.webp" type="image/webp"><img class="shot" src="img/panel-idea.png" width="420" height="900" alt="An idea with its files in flow order and what to check" loading="lazy"></picture>
     </div>
     <div class="stop">
       <div class="num" style="background:var(--acc)">3</div>
       <div><h3>It follows GitHub, and skips the noise</h3>
         <p>Scroll the diff on your own and the panel keeps up: "Now on screen in GitHub" shows which idea that file belongs to. Renames, repeated edits, generated files and lockfiles sit in a short Skim list you tick off in one go.</p>
         <ul><li>New commits never re-run silently: changed files are flagged and <b>Update</b> refreshes only those</li><li><b>Share with team</b> posts the guide on the PR so teammates load it free</li></ul></div>
-      <img class="shot" src="img/panel-follow.png" width="420" height="900" alt="Panel showing the file now on screen in GitHub and its idea" loading="lazy">
+      <picture><source srcset="img/panel-follow.webp" type="image/webp"><img class="shot" src="img/panel-follow.png" width="420" height="900" alt="Panel showing the file now on screen in GitHub and its idea" loading="lazy"></picture>
     </div>
   </div>
 </div></section>
@@ -200,7 +237,7 @@ footer .me{margin-right:auto;color:var(--ink)}
     <h2>Or see the whole idea at once</h2>
     <p class="lead" style="margin-bottom:0">Full screen puts ideas on the left, every code spot inline in the middle with syntax colours, and a map of what calls what on the right. Data-flow and sequence diagrams are one click away.</p>
   </div>
-  <img class="shot" src="img/full-screen.png" width="1920" height="1200" alt="Full screen view with inline code and a call map" loading="lazy">
+  <picture><source srcset="img/full-screen.webp" type="image/webp"><img class="shot" src="img/full-screen.png" width="1920" height="1200" alt="Full screen view with inline code and a call map" loading="lazy"></picture>
 </div></section>
 
 <section class="band alt" id="how"><div class="wrap">
@@ -231,11 +268,12 @@ footer .me{margin-right:auto;color:var(--ink)}
       <li><a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add PR Atlas to Chrome</b></a> from the Chrome Web Store.</li>
       <li>Make sure Claude Code, Codex or Copilot CLI is installed and signed in in Terminal (the <b>claude</b>, <b>codex</b> or <b>copilot</b> command; desktop apps alone don't add it). With more than one, pick in Settings.</li>
       <li>Open the <b>Terminal</b> app (⌘ Space, type Terminal), paste the command on the right and press Enter. It installs the small helper that lets PR Atlas use your AI.</li>
-      <li>Open any pull request on GitHub, or a merge request's Changes tab on GitLab, and press <b>⌥⇧A</b>.</li>
+      <li>Open any pull request on GitHub, or a merge request's Changes tab on GitLab, and press <kbd aria-label="Option Shift A">⌥⇧A</kbd>.</li>
     </ol>
   </div>
   <div>
-    <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy">Copy</button></div>
+    <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy" aria-live="polite">Copy</button></div>
+    <p class="trust"><a href="https://github.com/icevita/pr-atlas/blob/main/install.sh">Read install.sh</a> before you run it. To remove the helper later: <code>zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command</code></p>
     <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Chrome doesn't let extensions install apps, so the helper is one Terminal command, once. Chrome keeps the extension up to date for you.</p>
     <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Without the helper, PR Atlas still shows a quick outline of the PR, without AI.</p>
     <p style="color:var(--mute);font-size:15px;margin:0">Developer, or want the newest build first? Install from <a href="https://github.com/icevita/pr-atlas#install-from-github-for-developers">GitHub</a> instead.</p>
@@ -249,20 +287,31 @@ footer .me{margin-right:auto;color:var(--ink)}
     <p>If it saves you an afternoon of review, sponsoring keeps it going.</p>
   </div>
   <div class="cta">
-    <a class="btn" href="https://github.com/sponsors/icevita">Sponsor on GitHub</a>
+    <a class="btn" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome</a>
+    <a class="btn o" href="https://github.com/sponsors/icevita">Sponsor on GitHub</a>
     <a class="btn o" href="https://github.com/icevita/pr-atlas">Star on GitHub</a>
   </div>
 </div></section>
+</main>
 
 <footer><div class="wrap">
   <span class="me">Made by Mykola Sedletskyi</span>
   <a href="https://github.com/icevita/pr-atlas">GitHub</a>
   <a href="privacy.html">Privacy policy</a>
+  <a href="https://github.com/icevita/pr-atlas/releases">Changelog</a>
   <a href="https://github.com/icevita/pr-atlas/blob/main/LICENSE">Apache-2.0</a>
   <span>Not affiliated with GitHub or Anthropic.</span>
 </div></footer>
 
 <script>
+{
+  const v = document.getElementById('demo'), pp = document.getElementById('pp');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const set = () => { pp.textContent = v.paused ? 'Play' : 'Pause'; };
+  if (!still) v.play().catch(() => {});
+  v.addEventListener('play', set); v.addEventListener('pause', set); set();
+  pp.addEventListener('click', () => { v.paused ? v.play() : v.pause(); });
+}
 {
   const b = document.getElementById('copy');
   b.addEventListener('click', async () => {

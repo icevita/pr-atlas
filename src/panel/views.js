@@ -31,7 +31,16 @@ function renderTitle() {
 function fileProgress() {
   const v = S.view; let done = 0;
   for (const n of v.byPath.values()) if (S.reviewed.has(n.path)) done++;
-  return { done, total: v.files };
+  // the three tiers the plan line promises: files to read, files to glance at, skim groups
+  const tier = ids => ({ done: ids.filter(id => isReviewed(item(id))).length, total: ids.length });
+  const read = tier(v.ideas.flatMap(c => c.members.slice(0, c.main))), glance = tier(v.ideas.flatMap(c => c.members.slice(c.main))), skim = tier([...v.groups.keys()]);
+  const units = read.total + glance.total + skim.total, unitsDone = read.done + glance.done + skim.done;
+  return { done, total: v.files, read, glance, skim, frac: units ? unitsDone / units : 0 };
+}
+function tierLine(pr) {
+  const bits = [['Read', pr.read], ['Glance', pr.glance], ['Skim', pr.skim]].filter(([, t]) => t.total)
+    .map(([k, t]) => h('span', { class: 'pa-tier' + (t.done === t.total ? ' full' : '') }, k + ' ', h('b', {}, t.done + '/' + t.total)));
+  return h('span', { class: 'pa-tiers', title: pr.done + ' of ' + pr.total + ' files marked viewed' }, ...bits.flatMap((b, i) => i ? [' · ', b] : [b]));
 }
 const ideaDone = ch => ch.members.filter(id => isReviewed(item(id))).length;
 function sourceLine() {
@@ -61,7 +70,7 @@ export function renderPanel() {
   const v = S.view;
   ui.shown = null;
   if (!S.pr) return paint(h('div', { class: 'pa-hint' }, logo(40), h('h3', {}, 'Open a pull request'), h('p', {}, 'Go to a pull request on github.com or a merge request on GitLab. PR Atlas finds its main ideas and walks you through the code behind each one.'), h('p', { class: 'pa-sub' }, 'Self-hosted GitLab? Add your server in Settings (the gear above).')));
-  if (S.error) return paint(errorBox('Could not load this PR', S.error + (S.errorRetry ? '. This is usually ' + site() + ' having a moment; trying again automatically in 20 seconds.' : ''), 'Try again now', () => load(true)));
+  if (S.error) return paint(errorBox('Could not load this PR', S.error, 'Try again now', () => load(true), S.errorRetry));
   if (!v) return paint(waitBox(S.loadNote || 'Loading the pull request…'));
   if (v.source !== 'claude') return paint(preAnalysis());
   const it = item(S.selected);
@@ -94,7 +103,19 @@ function paint(node) {
   if (ui.viewing) renderFollow();
 }
 const waitBox = text => h('div', { class: 'pa-hint' }, h('div', { class: 'pa-spinner' }), h('p', {}, text));
-const errorBox = (title, msg, btn, fn) => h('div', { class: 'pa-card err' }, h('h3', {}, title), h('p', {}, msg), h('button', { class: 'pa-btn', onclick: fn }, btn));
+// errors read as: what happened (one line), what PR Atlas is doing about it, what you can do; the raw message under Details
+function errorBox(title, msg, btn, fn, retrying = false) {
+  msg = String(msg || '');
+  const first = (msg.match(/^.*?[.!?](\s|$)/) || [msg])[0].trim();
+  const cmd = /gh auth login|not logged in/i.test(msg) ? 'gh auth login' : /brew install gh|install `?gh`?/i.test(msg) ? 'brew install gh' : '';
+  const copy = cmd ? h('button', { class: 'pa-cmd', title: 'Copy', onclick: e => { navigator.clipboard?.writeText(cmd); e.currentTarget.classList.add('ok'); } }, h('code', {}, cmd), h('span', {}, 'Copy')) : '';
+  return h('div', { class: 'pa-card err', role: 'alert' }, h('h3', {}, title),
+    h('p', {}, first),
+    retrying ? h('p', { class: 'pa-retry' }, h('span', { class: 'pa-spin' }), 'Trying again automatically in 20 seconds.') : '',
+    cmd ? h('div', { class: 'pa-err-fix' }, h('span', { class: 'pa-sub' }, 'To fix it for good, run this in Terminal:'), copy) : '',
+    h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn', onclick: fn }, btn)),
+    first !== msg ? h('details', { class: 'pa-err-more' }, h('summary', {}, 'Details'), h('p', {}, msg)) : '');
+}
 function preAnalysis() {
   const job = atlasJob(), box = h('div', { class: 'pa-pre' });
   if (job) {
@@ -102,7 +123,7 @@ function preAnalysis() {
       h('div', { class: 'pa-pre-head' }, h('span', { class: 'pa-spin lg' }),
         h('div', {}, h('h3', {}, aiName() + ' is reading this PR'),
           h('p', { class: 'pa-sub' }, S.model.stats.files + ' files · ', h('span', { class: 'pa-job-time', 'data-start': job.started }, fmtElapsed(job.started))))),
-      h('ul', { class: 'pa-log' }, ...logItems(job)),
+      h('ul', { class: 'pa-log', 'aria-live': 'polite' }, ...logItems(job)),
       h('p', { class: 'pa-sub' }, expectLine() + ' It keeps going if you close the panel, and the result is saved.'),
       h('button', { class: 'pa-btn sm', onclick: () => cancelJob(job) }, 'Stop')));
   } else if (S.claude.status === 'checking' || S.claude.status === 'unknown') box.append(waitBox('Connecting to the PR Atlas helper…'));
@@ -143,9 +164,9 @@ function stepName(id) {
   return 'Idea ' + (v.ideas.indexOf(ch) + 1) + ' · ' + (it.label || it.name);
 }
 // every idea keeps one number and one color everywhere: cards, idea header, In GitHub bar, map
-const IDEA_COLORS = ['#3b7ddd', '#8b5cf6', '#0e9488', '#e2700f', '#d6407f', '#2f9e44', '#5b5fd6', '#0b8fb3', '#c2410c', '#a142d6'];
 const ideaIndex = ch => S.view.ideas.indexOf(ch);
-export const ideaColor = ch => { const i = ch ? ideaIndex(ch) : -1; return i < 0 ? '#8c959f' : IDEA_COLORS[i % IDEA_COLORS.length]; };
+// ideas are told apart by number, not hue: hue is kept for meaning (file role, risk, check, diff)
+export const ideaColor = () => 'var(--idea)';
 const ideaChip = (ch, cls = '') => h('span', { class: 'pa-inum' + (cls ? ' ' + cls : ''), style: '--ic:' + ideaColor(ch) }, String(ideaIndex(ch) + 1));
 const skimChip = (cls = '') => h('span', { class: 'pa-inum skim' + (cls ? ' ' + cls : ''), title: 'Skim' }, 'S');
 // where a file sits in the guide: "(3) Cancel subscriptions before…" or "(S) Skim · Makefile targets"
@@ -226,7 +247,7 @@ function overview() {
     WIDE ? '' : next ? h('button', { class: 'pa-btn primary pa-cta-btn', title: (started ? 'Continue where you left off' : 'Start with the first idea') + ' (Space)', onclick: () => continueReview() },
       h('span', { class: 'pa-cta-t' }, started ? 'Continue' : 'Start review'), h('span', { class: 'pa-cta-s' }, ...ctaWhere(next)), kbd('Space'))
       : h('div', { class: 'pa-cta-done' }, svgIcon('check'), 'Everything reviewed'),
-    h('div', { class: 'pa-progress' }, h('div', { class: 'pa-progress-bar', style: 'width:' + (pr.total ? 100 * pr.done / pr.total : 0) + '%' }), h('span', {}, pr.done + ' of ' + pr.total + ' files reviewed'))));
+    h('div', { class: 'pa-progress' }, h('div', { class: 'pa-progress-bar', style: 'width:' + 100 * pr.frac + '%' }), tierLine(pr))));
   const card = ch => {
     const i = v.ideas.indexOf(ch), done = ideaDone(ch), all = ch.members.length, complete = done === all, risks = riskCount(ch);
     const cur = WIDE && ui.shown === ch.id;

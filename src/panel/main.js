@@ -50,9 +50,9 @@ function scaffold() {
     onSelect: id => { select(id, { reveal: false }); openInDiff(id); },
     onOpen: id => openInDiff(id)
   });
-  ui.modal = h('div', { class: 'pa-modal-back', hidden: true, onclick: e => { if (e.target === ui.modal) closeModal(); } });
+  ui.modal = h('div', { class: 'pa-modal-back', role: 'presentation', hidden: true, onclick: e => { if (e.target === ui.modal) closeModal(); } });
   ui.overlay.append(ui.modal);
-  ui.toast = h('div', { class: 'pa-toast', hidden: true });
+  ui.toast = h('div', { class: 'pa-toast', role: 'status', 'aria-live': 'polite', hidden: true });
   ui.wrap.append(ui.toast);
 }
 export async function load(force = false) {
@@ -160,7 +160,7 @@ function onKey(e) {
   const act = {
     j: () => onOverview() ? continueReview() : step(1), k: () => onOverview() ? continueReview() : step(-1), ' ': () => onOverview() ? continueReview() : reviewAndNext(),
     n: () => nextIdea(1), p: () => nextIdea(-1),
-    Enter: () => onOverview() ? continueReview() : S.selected && openInDiff(S.selected), Backspace: () => showOverview(), m: () => !WIDE && setMode(S.mode === 'map' ? 'guide' : 'map'),
+    Enter: () => onOverview() ? continueReview() : S.selected && openInDiff(S.selected), m: () => !WIDE && setMode(S.mode === 'map' ? 'guide' : 'map'),
     e: () => cur && openAsk(cur), c: () => runAtlas({ fresh: S.view?.source === 'claude' }), '/': () => openSearch(), '?': () => openHelp(),
     f: () => activeGraph()?.fit(), '+': () => activeGraph()?.zoomBy(1.25), '=': () => activeGraph()?.zoomBy(1.25), '-': () => activeGraph()?.zoomBy(0.8)
   }[k] || (/^[1-9]$/.test(k) && cur && cur.spots[+k - 1] ? () => { const sp = cur.spots[+k - 1]; openInDiff(cur.id, sideOf(cur) + sp.line, sp.end); } : null);
