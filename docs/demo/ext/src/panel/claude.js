@@ -1,7 +1,7 @@
 // The local Claude Code helper, reached through background.js (native messaging): status, jobs, finding the
 // main ideas, updating a guide for new commits, sharing it on the PR, explanations, diagrams, cost estimates.
 import { A, S, agent, agentModel, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, ui } from './state.js';
-import { closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from './dom.js';
+import { OS, closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from './dom.js';
 import { put, saveCache, staleInfo } from './store.js';
 import { logItems, renderAll, renderPanel } from './views.js';
 import { renderDiagram } from './diagrams.js';
@@ -205,7 +205,7 @@ function openSetupOld() {
 export function openShare() {
   if (!isIdeasAtlas(S.atlas) || S.stale) return toast(S.stale ? 'Update the guide for the new commits first' : 'Analyze the PR first');
   if (!helperOk()) return openSetupOld();
-  if (S.claude.gh === false) return toast('Sharing uses the GitHub CLI: install gh (brew install gh) and run gh auth login.', 8000);
+  if (S.claude.gh === false) return toast('Sharing uses the GitHub CLI: install gh (' + (OS === 'windows' ? 'winget install GitHub.cli' : OS === 'mac' ? 'brew install gh' : 'cli.github.com') + ') and run gh auth login.', 8000);
   const pr = S.pr, again = !!S.cache.sharedUrl;
   showModal(h('div', { class: 'pa-settings' }, h('h3', {}, 'Share this guide with your team'),
     h('p', {}, (again ? 'Updates your PR Atlas comment on ' : 'Posts one comment on ') + pr.owner + '/' + pr.repo + ' #' + pr.number + ' through your GitHub CLI (gh).'),

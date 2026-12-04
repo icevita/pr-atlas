@@ -19,7 +19,7 @@
 <meta name="twitter:title" content="PR Atlas: understand any pull request, main ideas first">
 <meta name="twitter:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
 <meta name="twitter:image" content="https://icevita.github.io/pr-atlas/img/og.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PR Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Chrome","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://icevita.github.io/pr-atlas/","downloadUrl":"https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc","license":"https://www.apache.org/licenses/LICENSE-2.0"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PR Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows, Chrome","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://icevita.github.io/pr-atlas/","downloadUrl":"https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc","license":"https://www.apache.org/licenses/LICENSE-2.0"}</script>
 <link rel="icon" href="img/icon.png">
 <link rel="artifact-thumbnail" href="img/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -107,6 +107,10 @@ h3{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
 ol.steps{margin:0;padding-left:22px;color:var(--mute)}
 ol.steps li{margin:6px 0}
 ol.steps b{color:var(--ink)}
+.os-tabs{display:flex;gap:6px;margin:0 0 10px}
+.os-tabs button{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--mute);font:600 14px Inter,sans-serif;cursor:pointer}
+.os-tabs button[aria-selected="true"]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.os-tabs small{font-weight:500;opacity:.75}
 .req{font-size:15px;color:var(--mute);border-left:3px solid var(--acc);padding-left:14px;margin:0 0 20px}
 .oss{background:var(--acc);color:#fff}
 .oss .wrap{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:40px;align-items:center}
@@ -158,7 +162,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
     <div class="cta">
       <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome, free</a>
       <a class="btn" href="demo/">Try the live demo</a>
-      <p class="cta-note">For Mac. Uses the Claude Code CLI you already have (Codex and Copilot CLI in beta). Open source, no account. <a href="#install">How to set up</a></p>
+      <p class="cta-note">For Mac, Linux and Windows. Uses the Claude Code CLI you already have (Codex and Copilot CLI in beta). Open source, no account. <a href="#install">How to set up</a></p>
     </div>
   </div>
 </div></header>
@@ -177,7 +181,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   <ul class="facts under">
     <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
     <li><b>The right order</b>Files follow the code's flow, not the alphabet</li>
-    <li><b>Your AI, your Mac</b>Claude Code (Codex and Copilot in beta), on the plan you already have. No server, no tracking</li>
+    <li><b>Your AI, your computer</b>Claude Code (Codex and Copilot in beta), on the plan you already have. No server, no tracking</li>
     <li><b>Not a review bot</b>It never comments, approves or decides for you. You stay the reviewer</li>
   </ul>
 </div>
@@ -243,7 +247,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 
 <section class="band alt" id="how"><div class="wrap">
   <h2>How it works</h2>
-  <p class="lead">No PR Atlas cloud. A small helper on your Mac runs the AI coding agent you already have (Claude Code, or OpenAI Codex and GitHub Copilot CLI in beta) on a private cache copy of the repo. Works on GitHub, gitlab.com and self-hosted GitLab.</p>
+  <p class="lead">No PR Atlas cloud. A small helper on your computer runs the AI coding agent you already have (Claude Code, or OpenAI Codex and GitHub Copilot CLI in beta) on a private cache copy of the repo. Works on GitHub, gitlab.com and self-hosted GitLab.</p>
   <div class="flow">
     <div><h3>Quick outline</h3><p>The extension downloads the PR diff with your GitHub login and maps imports, calls and repeated edits in under a second.</p></div>
     <div><h3>Your AI reads it</h3><p>The helper checks out the PR in a cache folder and runs your AI read-only: <code>claude -p</code> with Read, Grep and Glob, Codex in a no-network sandbox, or Copilot with only view, grep and glob. It can't run commands, edit files or browse the web.</p></div>
@@ -264,18 +268,24 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 <section class="band alt" id="install"><div class="wrap install">
   <div>
     <h2>Set up free in about a minute</h2>
-    <p class="req">Needs a Mac, Chrome 116+ (or Brave, Edge, Arc), and one AI coding CLI signed in: <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://developers.openai.com/codex/cli">Codex</a> or <a href="https://docs.github.com/copilot/how-tos/copilot-cli">Copilot CLI</a> (Codex and Copilot are in beta). The GitHub CLI is optional, for private repos.</p>
+    <p class="req">Needs a Mac, Linux or Windows computer (Windows in beta), Chrome 116+ (or Brave, Edge, Arc), and one AI coding CLI signed in: <a href="https://claude.com/claude-code">Claude Code</a>, <a href="https://developers.openai.com/codex/cli">Codex</a> or <a href="https://docs.github.com/copilot/how-tos/copilot-cli">Copilot CLI</a> (Codex and Copilot are in beta). The GitHub CLI is optional, for private repos.</p>
     <ol class="steps">
       <li><a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add PR Atlas to Chrome</b></a> from the Chrome Web Store.</li>
-      <li>Make sure Claude Code, Codex or Copilot CLI is installed and signed in in Terminal (the <b>claude</b>, <b>codex</b> or <b>copilot</b> command; desktop apps alone don't add it). With more than one, pick in Settings.</li>
-      <li>Open the <b>Terminal</b> app (⌘ Space, type Terminal), paste the command on the right and press Enter. It installs the small helper that lets PR Atlas use your AI.</li>
-      <li>Open any pull request on GitHub, or a merge request's Changes tab on GitLab, and press <kbd aria-label="Option Shift A">⌥⇧A</kbd>.</li>
+      <li>Make sure Claude Code, Codex or Copilot CLI is installed and signed in (the <b>claude</b>, <b>codex</b> or <b>copilot</b> command; desktop apps alone don't add it). With more than one, pick in Settings.</li>
+      <li>Open <b id="where">the Terminal app (⌘ Space, type Terminal)</b>, paste the command on the right and press Enter. It installs the small helper that lets PR Atlas use your AI.</li>
+      <li>Open any pull request on GitHub, or a merge request's Changes tab on GitLab, and press <kbd id="key" aria-label="Option Shift A">⌥⇧A</kbd>.</li>
     </ol>
   </div>
   <div>
+    <div class="os-tabs" role="tablist" aria-label="Your system">
+      <button type="button" role="tab" data-os="mac" aria-selected="true">macOS</button>
+      <button type="button" role="tab" data-os="linux" aria-selected="false">Linux</button>
+      <button type="button" role="tab" data-os="windows" aria-selected="false">Windows <small>beta</small></button>
+    </div>
     <div class="code"><pre id="cmd">curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh</pre><button type="button" id="copy" aria-live="polite">Copy</button></div>
-    <p class="trust"><a href="https://github.com/icevita/pr-atlas/blob/main/install.sh">Read install.sh</a> before you run it. To remove the helper later: <code>zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command</code></p>
-    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Chrome doesn't let extensions install apps, so the helper is one Terminal command, once. Chrome keeps the extension up to date for you.</p>
+    <p class="trust"><a id="src" href="https://github.com/icevita/pr-atlas/blob/main/install.sh">Read <span id="srcname">install.sh</span></a> before you run it. To remove the helper later: <code id="rm">zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command</code></p>
+    <p id="osnote" style="color:var(--mute);font-size:15px;margin:0 0 12px" hidden></p>
+    <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Chrome doesn't let extensions install apps, so the helper is one terminal command, once. Chrome keeps the extension up to date for you.</p>
     <p style="color:var(--mute);font-size:15px;margin:0 0 12px">Without the helper, PR Atlas still shows a quick outline of the PR, without AI.</p>
     <p style="color:var(--mute);font-size:15px;margin:0">Developer, or want the newest build first? Install from <a href="https://github.com/icevita/pr-atlas#install-from-github-for-developers">GitHub</a> instead.</p>
   </div>
@@ -312,6 +322,29 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   if (!still) v.play().catch(() => {});
   v.addEventListener('play', set); v.addEventListener('pause', set); set();
   pp.addEventListener('click', () => { v.paused ? v.play() : v.pause(); });
+}
+{
+  const RAW = 'https://raw.githubusercontent.com/icevita/pr-atlas/main/', BLOB = 'https://github.com/icevita/pr-atlas/blob/main/';
+  const OSES = {
+    mac: { cmd: 'curl -fsSL ' + RAW + 'install.sh | zsh', file: 'install.sh', where: 'the Terminal app (⌘ Space, type Terminal)', key: ['⌥⇧A', 'Option Shift A'],
+           rm: 'zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command', note: '' },
+    linux: { cmd: 'curl -fsSL ' + RAW + 'install.sh | bash', file: 'install.sh', where: 'a terminal', key: ['Alt+Shift+A', 'Alt Shift A'],
+             rm: 'bash ~/PR-Atlas/host/uninstall-linux.sh', note: 'Needs python3 and git. Use Chrome, Chromium or Brave from a .deb/.rpm: Snap and Flatpak browsers can\'t start local helpers.' },
+    windows: { cmd: 'irm ' + RAW + 'install.ps1 | iex', file: 'install.ps1', where: 'PowerShell (Start menu, type PowerShell)', key: ['Alt+Shift+A', 'Alt Shift A'],
+               rm: 'powershell -ExecutionPolicy Bypass -File "$HOME\\PR-Atlas\\host\\Uninstall-Helper-Windows.ps1"', note: 'Windows support is in beta. Needs Python 3.8+ (python.org or winget install Python.Python.3.12) and Git for Windows. No admin rights needed.' },
+  };
+  const $ = id => document.getElementById(id), tabs = document.querySelectorAll('.os-tabs button');
+  const pick = os => {
+    const o = OSES[os];
+    tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.os === os)));
+    $('cmd').textContent = o.cmd; $('where').textContent = o.where; $('rm').textContent = o.rm;
+    $('key').textContent = o.key[0]; $('key').setAttribute('aria-label', o.key[1]);
+    $('src').href = BLOB + o.file; $('srcname').textContent = o.file;
+    $('osnote').textContent = o.note; $('osnote').hidden = !o.note;
+  };
+  tabs.forEach(t => t.addEventListener('click', () => pick(t.dataset.os)));
+  const plat = String(navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
+  pick(/win/.test(plat) ? 'windows' : /linux|x11|cros/.test(plat) ? 'linux' : 'mac');
 }
 {
   const b = document.getElementById('copy');

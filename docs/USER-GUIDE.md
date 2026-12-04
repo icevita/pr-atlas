@@ -20,28 +20,40 @@ An unpacked folder always has the extension ID `adabhbfbnhdnkkmcniocbgdapnmbigkh
 ### 2. Connect an AI (optional, needed for the ✦ features)
 Requirements: at least one of these installed and signed in. Desktop apps alone don't add the command.
 
-| AI | Command | Install | Sign in |
-|---|---|---|---|
-| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` | run `claude` |
-| [OpenAI Codex](https://developers.openai.com/codex/cli) | `codex` | `brew install codex` or `npm i -g @openai/codex` | run `codex` (ChatGPT account or API key) |
-| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | `copilot` | `brew install copilot-cli` or `npm i -g @github/copilot` | run `copilot`, then `/login` (needs a Copilot plan) |
+| AI | Command | Install (macOS / Linux) | Install (Windows) | Sign in |
+|---|---|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` | `irm https://claude.ai/install.ps1 \| iex` | run `claude` |
+| [OpenAI Codex](https://developers.openai.com/codex/cli) | `codex` | `brew install codex` or `npm i -g @openai/codex` | `npm i -g @openai/codex` | run `codex` (ChatGPT account or API key) |
+| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | `copilot` | `brew install copilot-cli` or `npm i -g @github/copilot` | `npm i -g @github/copilot` | run `copilot`, then `/login` (needs a Copilot plan) |
 
 With more than one installed, pick in Settings → **AI**. Results are saved per AI. The GitHub CLI `gh` is optional but recommended for private repos.
 
-Open the plain Terminal app (⌘ Space → Terminal), not a Claude Code prompt, and paste:
-```bash
-curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
-```
-It downloads PR Atlas to `~/PR-Atlas` (or updates it) and runs the helper installer from there. This works for both the Chrome Web Store version and an unpacked folder, and the panel's setup card shows the same command.
+Open a plain terminal, not a Claude Code prompt, and paste the line for your system:
 
-Loaded a downloaded folder that includes `host/`? You can run its installer directly instead:
-```bash
-zsh "/path/to/pr-atlas/host/Install-Claude-Helper.command"
-```
+| System | Where | Command |
+|---|---|---|
+| macOS | Terminal (⌘ Space → Terminal) | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| zsh` |
+| Linux | any terminal | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| bash` |
+| Windows (beta) | PowerShell | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
 
-The installer copies the helper to `~/Library/Application Support/PR-Atlas/`, records your shell `PATH` so Chrome can find `claude`, `codex`, `copilot`, `git` and `gh`, registers the helper with Chrome, Brave, Edge and Arc, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it when the panel asks for a newer helper.
+It downloads PR Atlas to `~/PR-Atlas` (`%USERPROFILE%\PR-Atlas` on Windows), or updates it, and runs the helper installer from there. This works for both the Chrome Web Store version and an unpacked folder, and the panel's setup card shows the command for your system.
 
-To remove it, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command`.
+Loaded a downloaded folder that includes `host/`? You can run its installer directly instead: `zsh host/Install-Claude-Helper.command` (macOS), `bash host/install-linux.sh` (Linux), or double-click `host\Install-Helper-Windows.cmd` (Windows).
+
+What the installer does:
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Helper and `config.json` | `~/Library/Application Support/PR-Atlas/` | `~/.local/share/pr-atlas/`, config in `~/.config/pr-atlas/` | `%LOCALAPPDATA%\PR-Atlas\` |
+| Cache (clones, results, `host.log`) | `~/Library/Caches/PR-Atlas/` | `~/.cache/pr-atlas/` | `%LOCALAPPDATA%\PR-Atlas\Cache\` |
+| Registers with | Chrome, Brave, Edge, Arc, Vivaldi, Chromium | Chrome, Chromium, Brave, Edge, Vivaldi (`~/.config/<browser>/NativeMessagingHosts`) | Chrome, Chromium, Edge, Brave, Vivaldi (registry, `HKCU` only, no admin) |
+| Needs | the system `python3` | Python 3.8+, `git` | Python 3.8+ from python.org or winget, Git for Windows |
+
+It also records your `PATH` so Chrome can find `claude`, `codex`, `copilot`, `git` and `gh`, and runs a self-test. Reload your GitHub tabs afterwards. Re-run it when the panel asks for a newer helper, or after installing a new AI CLI.
+
+To remove it: `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` (macOS), `bash ~/PR-Atlas/host/uninstall-linux.sh` (Linux), or `powershell -ExecutionPolicy Bypass -File "$HOME\PR-Atlas\host\Uninstall-Helper-Windows.ps1"` (Windows).
+
+Linux: Snap and Flatpak browsers can't start local helpers; use a .deb/.rpm build. Windows support is in beta.
 
 ### 3. GitLab (optional)
 **gitlab.com** works out of the box: open a merge request's **Changes** tab and click the PR Atlas icon. For **self-hosted GitLab**, open Settings → **Self-hosted GitLab**, enter your server (for example `https://gitlab.example.com`) and press **Add**; Chrome asks once to let PR Atlas read pages there. The helper clones with your normal git credentials (Keychain or a credential helper), fetching `refs/merge-requests/N/head`; if that fails it works from the diff only.
@@ -137,9 +149,9 @@ The AI reads code that someone else wrote, so the helper treats the PR as untrus
 - **"Reload the GitHub tab once, then try full screen again"**: the tab was open before the extension was (re)loaded and Chrome blocked the fix-up. Press ⌘R on the GitHub tab.
 - **"Could not load this PR / GitHub answered 503"**: GitHub's `.diff` page timed out or was overloaded (it happens on busy moments and on big PRs). PR Atlas retries both of GitHub's diff addresses, then loads the diff through the GitHub CLI (`gh`, via the helper), which uses GitHub's API instead of the web page. GitHub's API leaves out the diff of very large files; those files say so, and they never count as "changed by new commits". If that fails too, it tries again by itself every 20 seconds while the panel is visible, or press **Try again now**. For the fallback, `gh auth login` must have been run once.
 - **"No AI found" / "… CLI not found"**: install Claude Code, Codex or Copilot CLI, run it once, then re-run the installer so it picks up the new PATH.
-- **Authentication errors**: run `claude`, `codex` or `copilot` in Terminal and sign in.
+- **Authentication errors**: run `claude`, `codex` or `copilot` in a terminal and sign in.
 - **Copilot "premium requests"**: each Copilot run uses premium requests from your plan; the overview's hover text shows how many.
-- **Private repo clone fails**: run `gh auth login`, or make sure `git clone https://github.com/<org>/<repo>` works in Terminal. If the clone fails, Claude still runs, but only from the diff.
+- **Private repo clone fails**: run `gh auth login`, or make sure `git clone https://github.com/<org>/<repo>` works in a terminal. If the clone fails, Claude still runs, but only from the diff.
 - **Logs**: `~/Library/Caches/PR-Atlas/host.log`. Self-test: `~/Library/Application\ Support/PR-Atlas/pr-atlas-host --self-test`.
 
 ## Files
@@ -157,5 +169,7 @@ src/highlight.js       small syntax highlighter
 src/panel.html, panel/ side panel and full-screen UI (ES modules + panel.css)
 host/pr_atlas_host.py  native-messaging helper that runs Claude Code, Codex or Copilot CLI
 host/*.command         macOS install / uninstall
+host/*linux.sh         Linux install / uninstall
+host/*Windows.*        Windows install / uninstall (PowerShell)
 tests/                 analyzer, guide, storage, highlighter and helper tests (sh tests/run.sh)
 ```

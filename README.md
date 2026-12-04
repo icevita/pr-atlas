@@ -58,48 +58,57 @@ More: progress saved per PR version, new commits never trigger a silent re-run (
 
 ## Install
 
-**You need:** a Mac, Chrome 116+ (or Brave, Edge, Arc, Vivaldi), and one AI coding CLI signed in: [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli) or [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli). Works on GitHub, gitlab.com and self-hosted GitLab. The [GitHub CLI](https://cli.github.com) `gh` is optional, for private repos.
+**You need:** a Mac, Linux or Windows computer, Chrome 116+ (or Brave, Edge, Arc, Vivaldi), and one AI coding CLI signed in: [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli) or [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli). Works on GitHub, gitlab.com and self-hosted GitLab. The [GitHub CLI](https://cli.github.com) `gh` is optional, for private repos.
 
-PR Atlas has two parts: the Chrome extension and a small Mac helper that lets it use your AI. Chrome doesn't let extensions install apps, so the helper is one Terminal command.
+PR Atlas has two parts: the Chrome extension and a small local helper that lets it use your AI. Chrome doesn't let extensions install programs, so the helper is one terminal command.
 
 **1. [Add PR Atlas to Chrome](https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc)** from the Chrome Web Store.
 
-**2. Make sure your AI CLI is installed and signed in.** PR Atlas runs one of these in Terminal. Desktop apps alone don't add the command.
+**2. Make sure your AI CLI is installed and signed in.** PR Atlas runs one of these command-line tools. Desktop apps alone don't add the command.
 
-| AI | Command | Install |
-|---|---|---|
-| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` |
-| [OpenAI Codex](https://developers.openai.com/codex/cli) (beta) | `codex` | `brew install codex` |
-| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) (beta) | `copilot` | `brew install copilot-cli` (needs a Copilot plan) |
+| AI | Command | macOS / Linux | Windows (PowerShell) |
+|---|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | `claude` | `curl -fsSL https://claude.ai/install.sh \| bash` | `irm https://claude.ai/install.ps1 \| iex` |
+| [OpenAI Codex](https://developers.openai.com/codex/cli) (beta) | `codex` | `brew install codex` or `npm i -g @openai/codex` | `npm i -g @openai/codex` |
+| [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) (beta) | `copilot` | `brew install copilot-cli` or `npm i -g @github/copilot` | `npm i -g @github/copilot` (needs a Copilot plan) |
 
 Run the command once to sign in. With more than one installed, pick in Settings → **AI**. Claude Code is the most tested; Codex and Copilot support is new, so please [open an issue](https://github.com/icevita/pr-atlas/issues) if something looks off.
 
-**3. Install the helper.** Open the Terminal app (`⌘ Space`, type **Terminal**, press Enter). Use this plain Terminal window, not a Claude Code prompt. Paste this and press Enter:
+**3. Install the helper.** Open a plain terminal (not a Claude Code prompt), paste the line for your system and press Enter:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh
-```
+| System | Where | Command |
+|---|---|---|
+| macOS | Terminal (`⌘ Space`, type **Terminal**) | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| zsh` |
+| Linux | any terminal | `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh \| bash` |
+| Windows (beta) | PowerShell (Start menu, type **PowerShell**) | `irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 \| iex` |
 
-It ends with a self-test: `"type": "pong"` with your AI's version means the helper works.
+It ends with a self-test: `"type": "pong"` with your AI's version means the helper works. Linux and Windows need Python 3.8+ (`python3`; on Windows from [python.org](https://www.python.org/downloads/windows/) or `winget install Python.Python.3.12`) and `git`. Nothing needs admin rights.
 
-**4. Try it.** Open any pull request on github.com, or a merge request's **Changes** tab on GitLab, and press **⌥⇧A** (or click the PR Atlas icon). Chrome keeps PR Atlas up to date for you.
+**4. Try it.** Open any pull request on github.com, or a merge request's **Changes** tab on GitLab, and press **⌥⇧A** on a Mac or **Alt+Shift+A** on Linux and Windows (or click the PR Atlas icon). Chrome keeps PR Atlas up to date for you.
 
 ### Install from GitHub (for developers)
 
-Want the newest build before it reaches the store, or to hack on it? Do step 2, run the step 3 command (it also downloads PR Atlas to `~/PR-Atlas`), then open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked**, press `⌘⇧G`, paste `~/PR-Atlas`, and click **Select**. Use either the store version or this one, not both.
+Want the newest build before it reaches the store, or to hack on it? Do step 2, run the step 3 command (it also downloads PR Atlas to `~/PR-Atlas`, or `%USERPROFILE%\PR-Atlas` on Windows), then open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and pick that folder. Use either the store version or this one, not both.
 
 Updates are one click: when a new version is on GitHub, the settings gear in the panel gets a dot and Settings shows **Update to X.Y.Z**. PR Atlas downloads it, keeps a backup and restarts itself.
 
-**Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder, run `zsh /path/to/pr-atlas/Install.command` in Terminal, then Load unpacked that folder.
+**Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder, run its helper installer, then Load unpacked that folder:
 
-To remove the AI connection, run `zsh ~/PR-Atlas/host/Uninstall-Claude-Helper.command` in Terminal, then remove the extension in `chrome://extensions`.
+| System | Install | Remove |
+|---|---|---|
+| macOS | `zsh host/Install-Claude-Helper.command` | `zsh host/Uninstall-Claude-Helper.command` |
+| Linux | `bash host/install-linux.sh` | `bash host/uninstall-linux.sh` |
+| Windows | double-click `host\Install-Helper-Windows.cmd` | `powershell -ExecutionPolicy Bypass -File host\Uninstall-Helper-Windows.ps1` |
 
-> **Not on a Mac?** The extension itself works in any Chromium browser and shows a quick outline of the PR without AI. The helper is macOS-only for now. Linux and Windows installers are a great first contribution.
+To remove PR Atlas completely, run the Remove command, then remove the extension in `chrome://extensions`.
+
+> **Linux notes:** use Chrome, Chromium or Brave from a .deb/.rpm or the vendor's repo. Snap and Flatpak browsers run in a sandbox that can't start local helpers.
+> **Windows is in beta:** the helper and installer are tested automatically but have had little real-world use yet. If something fails, please [open an issue](https://github.com/icevita/pr-atlas/issues) with the installer output.
 
 ## How it works, in short
 
 1. The extension downloads the PR's diff with your existing GitHub or GitLab login and builds a quick outline in under a second (imports, calls, repeated edits, generated files).
-2. A small local helper makes a private cache copy of the repo on your Mac and runs **your** AI there, **read-only**: Claude Code with Read, Grep and Glob, Codex in a sandbox with no network, or Copilot with only view, grep and glob. No shell, no edits, no web.
+2. A small local helper makes a private cache copy of the repo on your computer and runs **your** AI there, **read-only**: Claude Code with Read, Grep and Glob, Codex in a sandbox with no network, or Copilot with only view, grep and glob. No shell, no edits, no web.
 3. The AI returns a fixed JSON structure: summary, main ideas with files in flow order, what to check, code spots, skim groups and risks. The helper checks every changed file is accounted for.
 4. Results are cached per PR version, so reopening is free.
 

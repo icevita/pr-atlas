@@ -2,7 +2,7 @@
 // (stepEl, snippet in full screen), skim groups, the footer button, and the "now on screen in GitHub" chip.
 // Clicking never re-renders a list (nav.js moves the highlight), so the panel never jumps under the cursor.
 import { S, WIDE, aiFull, aiName, atlasJob, isGitHub, isReviewed, item, pinned, site, ui, wrapCode } from './state.js';
-import { ago, copyText, fmtDur, fmtElapsed, fmtUsd, h, kbd, logo, svgIcon, toast } from './dom.js';
+import { OS, ago, copyText, fmtDur, fmtElapsed, fmtUsd, h, kbd, logo, svgIcon, toast } from './dom.js';
 import { saveSettings } from './store.js';
 import { rich } from './richtext.js';
 import { setReviewed } from './viewed.js';
@@ -107,12 +107,12 @@ const waitBox = text => h('div', { class: 'pa-hint' }, h('div', { class: 'pa-spi
 function errorBox(title, msg, btn, fn, retrying = false) {
   msg = String(msg || '');
   const first = (msg.match(/^.*?[.!?](\s|$)/) || [msg])[0].trim();
-  const cmd = /gh auth login|not logged in/i.test(msg) ? 'gh auth login' : /brew install gh|install `?gh`?/i.test(msg) ? 'brew install gh' : '';
+  const cmd = /gh auth login|not logged in/i.test(msg) ? 'gh auth login' : /brew install gh|install `?gh`?/i.test(msg) ? (OS === 'windows' ? 'winget install GitHub.cli' : OS === 'mac' ? 'brew install gh' : '') : '';
   const copy = cmd ? h('button', { class: 'pa-cmd', title: 'Copy', onclick: e => { navigator.clipboard?.writeText(cmd); e.currentTarget.classList.add('ok'); } }, h('code', {}, cmd), h('span', {}, 'Copy')) : '';
   return h('div', { class: 'pa-card err', role: 'alert' }, h('h3', {}, title),
     h('p', {}, first),
     retrying ? h('p', { class: 'pa-retry' }, h('span', { class: 'pa-spin' }), 'Trying again automatically in 20 seconds.') : '',
-    cmd ? h('div', { class: 'pa-err-fix' }, h('span', { class: 'pa-sub' }, 'To fix it for good, run this in Terminal:'), copy) : '',
+    cmd ? h('div', { class: 'pa-err-fix' }, h('span', { class: 'pa-sub' }, 'To fix it for good, run this in a terminal:'), copy) : '',
     h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn', onclick: fn }, btn)),
     first !== msg ? h('details', { class: 'pa-err-more' }, h('summary', {}, 'Details'), h('p', {}, msg)) : '');
 }

@@ -9,7 +9,7 @@ Chrome starts this process when the PR Atlas extension asks for an AI run. It:
   * streams progress back to the page and returns validated JSON.
 
 It never edits your repositories and never runs shell commands chosen by the model.
-Python 3.8+ standard library only (macOS /usr/bin/python3 works).
+Python 3.8+ standard library only (macOS /usr/bin/python3 works). Runs on macOS, Linux and Windows.
 """
 import base64
 import gzip
@@ -28,15 +28,28 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.12.4"
+VERSION = "3.13.0"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
-if sys.platform == "darwin":
-    CACHE = HOME / "Library" / "Caches" / "PR-Atlas"
-    CONFIG = HOME / "Library" / "Application Support" / "PR-Atlas" / "config.json"
-else:
-    CACHE = HOME / ".cache" / "pr-atlas"
-    CONFIG = HOME / ".config" / "pr-atlas" / "config.json"
+WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"
+OS_NAME = "Mac" if MAC else ("PC" if WINDOWS else "computer")
+
+
+def platform_dirs():
+    """(cache folder, config file). Must match the installers in host/."""
+    if MAC:
+        return HOME / "Library" / "Caches" / "PR-Atlas", HOME / "Library" / "Application Support" / "PR-Atlas" / "config.json"
+    if WINDOWS:
+        local = Path(os.environ.get("LOCALAPPDATA") or (HOME / "AppData" / "Local")) / "PR-Atlas"
+        return local / "Cache", local / "config.json"
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or (HOME / ".cache"))
+    conf = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+    return cache / "pr-atlas", conf / "pr-atlas" / "config.json"
+
+
+CACHE, CONFIG = platform_dirs()
+GH_INSTALL = "brew install gh" if MAC else ("winget install GitHub.cli" if WINDOWS else "see cli.github.com")
 LOG = CACHE / "host.log"
 
 _out_lock = threading.Lock()
@@ -94,8 +107,10 @@ def load_config():
 # ---------------------------------------------------------------- tools
 def env_for_tools():
     env = dict(os.environ)
-    extra = [str(HOME / ".local" / "bin"), str(HOME / ".claude" / "local"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-    env["PATH"] = os.pathsep.join([p for p in env.get("PATH", "").split(os.pathsep) if p] + extra)
+    have = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+    env["PATH"] = os.pathsep.join(have + [p for p in extra_tool_dirs() if p not in have])
+    if WINDOWS:
+        env["PYTHONUTF8"] = "1"  # the worker and our text pipes speak UTF-8, not the ANSI code page
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GH_PROMPT_DISABLED"] = "1"
     env["GH_PAGER"] = "cat"
@@ -103,11 +118,65 @@ def env_for_tools():
     return env
 
 
+def extra_tool_dirs():
+    """Where claude, codex, copilot, git and gh usually live when Chrome starts us with a bare PATH."""
+    if WINDOWS:
+        e = os.environ.get
+        local = e("LOCALAPPDATA") or str(HOME / "AppData" / "Local")
+        roaming = e("APPDATA") or str(HOME / "AppData" / "Roaming")
+        pf = e("ProgramFiles") or r"C:\Program Files"
+        return [str(HOME / ".local" / "bin"), str(HOME / ".claude" / "local"), os.path.join(roaming, "npm"),
+                os.path.join(local, "Programs", "Git", "cmd"), os.path.join(pf, "Git", "cmd"),
+                os.path.join(pf, "GitHub CLI"), os.path.join(local, "Microsoft", "WinGet", "Links"),
+                os.path.join(pf, "nodejs"), os.path.join(e("SystemRoot") or r"C:\Windows", "System32")]
+    dirs = [str(HOME / ".local" / "bin"), str(HOME / ".claude" / "local"), str(HOME / ".npm-global" / "bin"),
+            str(HOME / "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+    if not MAC:
+        dirs[5:5] = ["/home/linuxbrew/.linuxbrew/bin", str(HOME / ".linuxbrew" / "bin"), "/snap/bin"]
+    return dirs
+
+
 def which(name, env):
     cfg = load_config()
     if cfg.get(name + "_path") and os.access(cfg[name + "_path"], os.X_OK):
         return cfg[name + "_path"]
     return shutil.which(name, path=env["PATH"])
+
+
+# ---- Windows: npm installs codex/copilot as .cmd shims. cmd.exe re-parses the arguments of a .cmd (quotes,
+# %, ^, &), which would garble our JSON flags, so run the shim's node script directly. Also keep every child
+# process windowless.
+_NPM_SHIM = re.compile(r'"%~?dp0%?\\?([^"%]+\.(?:js|cjs|mjs))"\s+%\*', re.I)  # "%dp0%\x.js" (current) or "%~dp0\x.js" (older)
+
+
+def win_argv(cmd):
+    exe = str(cmd[0])
+    if not exe.lower().endswith((".cmd", ".bat")):
+        return cmd
+    try:
+        m = _NPM_SHIM.search(Path(exe).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return cmd
+    if not m:
+        return cmd
+    folder = Path(exe).parent
+    script = folder / m.group(1).replace("\\", os.sep)
+    node = folder / "node.exe"
+    node = str(node) if node.is_file() else shutil.which("node")
+    if not node or not script.is_file():
+        return cmd
+    return [node, str(script)] + list(cmd[1:])
+
+
+if WINDOWS:
+    class _WinPopen(subprocess.Popen):
+        def __init__(self, args, *a, **kw):
+            if isinstance(args, (list, tuple)) and args:
+                args = win_argv(list(args))
+            kw.setdefault("creationflags", 0x08000000)  # CREATE_NO_WINDOW
+            super().__init__(args, *a, **kw)
+
+    subprocess.Popen = _WinPopen
 
 
 def run(cmd, cwd=None, env=None, timeout=300, check=True):
@@ -142,11 +211,34 @@ def isolation_flags(help_text, read_dirs):
         out += ["--settings", json.dumps({"disableAllHooks": True})]
     if read_dirs:
         # only reads inside these folders are pre-approved; anything else needs a permission nobody can grant in -p mode
-        out += ["--allowedTools"] + ["Read(/%s/**)" % str(Path(d).resolve()) for d in read_dirs] + ["Grep", "Glob"]
-    out += ["--disallowedTools"] + ["%s(%s)" % (t, p) for t in ("Read", "Grep", "Glob")
-                                    for p in ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.config/**", "~/.netrc", "~/.claude/**",
-                                              "~/Library/Keychains/**", "~/Library/Application Support/**")]
+        out += ["--allowedTools"] + ["Read(%s/**)" % claude_abs(d) for d in read_dirs] + ["Grep", "Glob"]
+    out += ["--disallowedTools"] + ["%s(%s)" % (t, p) for t in ("Read", "Grep", "Glob") for p in SECRET_DIRS]
     return out
+
+
+# Never readable, whatever the allow rules say. Our own cache must not be under any of these.
+SECRET_DIRS = ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.config/**", "~/.netrc", "~/.claude/**", "~/.codex/**",
+               "~/.copilot/**", "~/.docker/**", "~/.kube/**", "~/.git-credentials",
+               # macOS
+               "~/Library/Keychains/**", "~/Library/Application Support/**",
+               # Linux
+               "~/.local/share/keyrings/**", "~/.mozilla/**", "~/.pki/**",
+               # Windows (our cache is in AppData/Local/PR-Atlas, so only the sensitive parts of Local are listed)
+               "~/AppData/Roaming/**", "~/AppData/Local/Google/**", "~/AppData/Local/Microsoft/**",
+               "~/AppData/Local/BraveSoftware/**", "~/AppData/Local/GitHub CLI/**", "~/AppData/Local/Packages/**")
+
+
+def claude_abs(d):
+    """An absolute folder in Claude Code permission-rule form: //abs/path. On Windows Claude matches
+    POSIX-style paths, so C:\\Users\\me becomes //c/Users/me."""
+    p = str(Path(d).resolve())
+    if WINDOWS:
+        drive, rest = os.path.splitdrive(p)
+        if len(drive) == 2 and drive[1] == ":":
+            p = "/" + drive[0].lower() + rest.replace("\\", "/")
+        else:
+            p = p.replace("\\", "/")
+    return "/" + p
 
 
 # ---------------------------------------------------------------- workspace
@@ -554,12 +646,12 @@ def pr_ref(pr):
 def gh_json(args, env, body=None, timeout=60):
     gh = which("gh", env)
     if not gh:
-        raise RuntimeError("This uses the GitHub CLI: install `gh` (brew install gh) and run `gh auth login`.")
+        raise RuntimeError("This uses the GitHub CLI: install `gh` (%s) and run `gh auth login`." % GH_INSTALL)
     p = subprocess.run([gh, "api"] + args, env=env, input=body, capture_output=True, text=True, timeout=timeout)
     if p.returncode != 0:
         err = (p.stderr or p.stdout or "").strip()[-300:]
         if re.search(r"auth|401|login", err, re.I):
-            err += " Run `gh auth login` in Terminal."
+            err += " Run `gh auth login` in a terminal."
         raise RuntimeError("GitHub: " + err)
     return json.loads(p.stdout) if p.stdout.strip() else None
 
@@ -995,11 +1087,47 @@ def job_key(kind, payload):
 
 
 def pid_alive(pid):
+    if WINDOWS:
+        return _win_pid_alive(pid)  # os.kill(pid, 0) on Windows would terminate the process
     try:
         os.kill(pid, 0)
         return True
     except Exception:
         return False
+
+
+def _win_pid_alive(pid):
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5  # access denied: it exists
+    try:
+        code = ctypes.c_ulong()
+        return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(h)
+
+
+def kill_tree(pid):
+    """Stop a worker and everything it started (the AI CLI and its tools)."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(int(pid)), "/T", "/F"], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    else:
+        os.killpg(pid, signal.SIGTERM)
+
+
+def spawn_detached(cmd, logf, env):
+    """Start the worker so it outlives Chrome closing the helper (the panel closing, a page reload)."""
+    kw = dict(stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, env=env)
+    if not WINDOWS:
+        return subprocess.Popen(cmd, start_new_session=True, **kw)
+    base = 0x00000200 | 0x08000000  # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    try:
+        return subprocess.Popen(cmd, creationflags=base | 0x01000000, **kw)  # + CREATE_BREAKAWAY_FROM_JOB: Chrome's job would kill it
+    except OSError:
+        return subprocess.Popen(cmd, creationflags=base, **kw)  # the job does not allow breakaway
 
 
 # ---- dispatcher side (talks to Chrome) ----
@@ -1039,8 +1167,7 @@ def start_job(msg):
                     pass
             (jdir / "request.json").write_text(json.dumps({"kind": kind, "payload": payload, "key": key}))
             logf = (jdir / "worker.log").open("w")
-            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--worker", str(jdir)], stdin=subprocess.DEVNULL,
-                                    stdout=logf, stderr=subprocess.STDOUT, start_new_session=True, env=env_for_tools())
+            proc = spawn_detached([sys.executable, os.path.abspath(__file__), "--worker", str(jdir)], logf, env_for_tools())
             pidf.write_text(str(proc.pid))
         with _jobs_lock:
             _jobs[job]["dir"] = jdir
@@ -1102,7 +1229,7 @@ def cancel_job(job):
         try:
             pid = int((jdir / "pid").read_text().strip())
             if pid > 1:
-                os.killpg(pid, signal.SIGTERM)
+                kill_tree(pid)
         except Exception:
             pass
         try:
@@ -1149,9 +1276,9 @@ AGENT_SETUP = {
     "copilot": "GitHub Copilot CLI not found. Install it (brew install copilot-cli, or npm i -g @github/copilot) and run `copilot` once to sign in with /login.",
 }
 AGENT_LOGIN = {
-    "claude": " Run `claude` in Terminal once and sign in with your Claude account.",
-    "codex": " Run `codex` in Terminal once and sign in (ChatGPT account or API key).",
-    "copilot": " Run `copilot` in Terminal once and sign in with /login. It needs a GitHub Copilot plan.",
+    "claude": " Run `claude` in a terminal once and sign in with your Claude account.",
+    "codex": " Run `codex` in a terminal once and sign in (ChatGPT account or API key).",
+    "copilot": " Run `copilot` in a terminal once and sign in with /login. It needs a GitHub Copilot plan.",
 }
 AGENT_LIMIT = {
     "claude": " You may have hit your Claude usage limit.",
@@ -1201,7 +1328,7 @@ def describe_command(cmd, root):
     d = describe_access(c)
     if d:
         return d
-    c = c.replace(str(root) + "/", "")
+    c = c.replace(str(root) + os.sep, "").replace(str(root) + "/", "")
     m = re.match(r"^\s*(rg|grep|git grep)\b.*?(?:-e\s+)?(['\"])(.+?)\2", c)
     if m:
         return "Searching for “%s”" % m.group(3)[:60]
@@ -1384,9 +1511,14 @@ def codex_permissions(codex, read_dirs):
     """A permission profile that denies every read except the system basics, the codex install and our folders.
     Network stays off (the profile default). ~/.codex (auth.json) is denied explicitly."""
     fs = {":root": "deny", ":minimal": "read"}
-    real = Path(os.path.realpath(codex))
-    for d in (real.parent, real.parent.parent, real.parent.parent.parent, Path("/opt/homebrew"), Path("/usr/local")):
-        if str(d) not in ("/", str(HOME)) and len(d.parts) > 2 and d.exists():
+    target, extra = codex, [Path("/opt/homebrew"), Path("/usr/local")]
+    if WINDOWS:  # an npm shim: allow the package folder and node, not %APPDATA% around them
+        argv = win_argv([codex])
+        target, extra = argv[-1], ([Path(argv[0]).resolve().parent] if len(argv) > 1 else [])
+    real = Path(os.path.realpath(target))
+    broad = {HOME, HOME / "AppData", HOME / "AppData" / "Roaming", HOME / "AppData" / "Local"}
+    for d in [real.parent, real.parent.parent, real.parent.parent.parent] + extra:
+        if d not in broad and d not in HOME.parents and len(d.parts) > 2 and d.exists():
             fs[str(d)] = "read"
     for d in read_dirs:
         fs[str(Path(d).resolve())] = "read"
@@ -1479,7 +1611,8 @@ CODEX_OFFLINE_LIMIT = 90  # seconds of "waiting for network" before giving up
 # ---- GitHub Copilot CLI
 def run_copilot(copilot, prompt, cwd, read_dirs, model, effort, env, job, kind="atlas", tools=True, timeout=1800):
     cwd = Path(str(cwd)).resolve()
-    if len(prompt.encode()) > 100000:  # long prompts go in a file the agent reads first (arguments have size limits)
+    too_long = len(subprocess.list2cmdline([prompt])) > 12000 if WINDOWS else len(prompt.encode()) > 100000
+    if too_long:  # long prompts go in a file the agent reads first (arguments have size limits; 32K chars for a whole command line on Windows)
         pf = Path(read_dirs[0] if read_dirs else cwd) / "instructions.md"
         pf.write_text(prompt)
         prompt = "Your full instructions are in %s. Read all of it with the view tool first, then follow it exactly." % pf
@@ -1567,7 +1700,7 @@ def ping():
         exe = which(a, env)
         agents[a] = agent_version(a, exe, env) if exe else None
     if not any(agents.values()):
-        return {"type": "status-error", "error": "No AI found on this Mac. Install Claude Code, Codex or GitHub Copilot CLI, sign in once, then re-run the installer."}
+        return {"type": "status-error", "error": "No AI found on this %s. Install Claude Code, Codex or GitHub Copilot CLI, sign in once, then re-run the installer." % OS_NAME}
     return {"type": "pong", "claude": agents.get("claude"), "agents": agents, "gh": bool(which("gh", env)), "git": bool(which("git", env)), "host": VERSION}
 
 
@@ -1794,6 +1927,13 @@ def update_apply(payload):
 
 def main():
     os.umask(0o077)  # cache holds private code, diffs and results
+    if WINDOWS:
+        import msvcrt
+        for f in (sys.stdin, sys.stdout):
+            try:
+                msvcrt.setmode(f.fileno(), os.O_BINARY)  # native messaging frames are binary: no CRLF translation
+            except (OSError, ValueError, AttributeError):
+                pass
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
         print(json.dumps(ping(), indent=2))
         return

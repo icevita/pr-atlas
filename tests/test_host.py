@@ -3,10 +3,14 @@ No real git, gh, claude, codex or copilot is run: subprocess calls are stubbed."
 import base64, gzip, importlib.util, json, os, re, sys, tempfile, threading, time, unittest
 from pathlib import Path
 
+import subprocess as _subprocess
+REAL_POPEN = _subprocess.Popen  # some tests stub subprocess.Popen; load() puts the real one back
+
 HOST = os.environ.get("PA_HOST") or str(Path(__file__).resolve().parent.parent / "host" / "pr_atlas_host.py")
 
 
 def load():
+    _subprocess.Popen = REAL_POPEN
     spec = importlib.util.spec_from_file_location("pa_host_%d" % time.time_ns(), HOST)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
@@ -711,6 +715,246 @@ class SelfUpdateTest(unittest.TestCase):
         self.assertEqual(self.m.sent[-1]["id"], "u1")
         self.assertTrue(self.m.sent[-1]["ok"])
         self.assertEqual(self.m.sent[-1]["latest"], "3.12.0")
+
+
+class CrossPlatform(unittest.TestCase):
+    """Windows and Linux specifics. The Windows branches run here with WINDOWS switched on and the OS calls stubbed:
+    there is no Windows machine in CI, so this checks our logic, not Windows itself."""
+
+    def test_linux_dirs_follow_xdg(self):
+        m = load()
+        m.MAC, m.WINDOWS = False, False
+        old = dict(os.environ)
+        try:
+            os.environ["XDG_CACHE_HOME"], os.environ["XDG_CONFIG_HOME"] = "/x/cache", "/x/conf"
+            self.assertEqual(m.platform_dirs(), (Path("/x/cache/pr-atlas"), Path("/x/conf/pr-atlas/config.json")))
+            del os.environ["XDG_CACHE_HOME"], os.environ["XDG_CONFIG_HOME"]
+            self.assertEqual(m.platform_dirs(), (m.HOME / ".cache" / "pr-atlas", m.HOME / ".config" / "pr-atlas" / "config.json"))
+        finally:
+            os.environ.clear(); os.environ.update(old)
+
+    def test_windows_dirs_are_in_local_appdata(self):
+        m = load()
+        m.MAC, m.WINDOWS = False, True
+        old = os.environ.get("LOCALAPPDATA")
+        os.environ["LOCALAPPDATA"] = "/u/AppData/Local"
+        try:
+            cache, conf = m.platform_dirs()
+        finally:
+            os.environ.pop("LOCALAPPDATA") if old is None else os.environ.__setitem__("LOCALAPPDATA", old)
+        self.assertEqual(cache, Path("/u/AppData/Local/PR-Atlas/Cache"))
+        self.assertEqual(conf, Path("/u/AppData/Local/PR-Atlas/config.json"))
+
+    def test_cache_is_never_behind_a_deny_rule(self):
+        # Claude deny rules beat allow rules: the run folder lives in the cache, so no deny rule may cover it
+        m = load()
+        home = str(m.HOME)
+        for cache in ("~/Library/Caches/PR-Atlas", "~/.cache/pr-atlas", "~/AppData/Local/PR-Atlas/Cache"):
+            for rule in m.SECRET_DIRS:
+                base = rule[:-3] if rule.endswith("/**") else rule
+                self.assertFalse(cache == base or cache.startswith(base + "/"), (cache, rule))
+        self.assertTrue(home)
+
+    def test_claude_rules_use_posix_paths_on_windows(self):
+        m = load()
+        m.WINDOWS = True
+
+        class FakePath:
+            def __init__(self, p): self.p = p
+            def resolve(self): return self
+            def __str__(self): return self.p
+        m.Path = FakePath
+        m.os = type("O", (), {"path": type("P", (), {"splitdrive": staticmethod(lambda p: (p[:2], p[2:]) if p[1:2] == ":" else ("", p))})})
+        self.assertEqual(m.claude_abs(r"C:\Users\Jane Doe\AppData\Local\PR-Atlas\Cache\runs\x"), "//c/Users/Jane Doe/AppData/Local/PR-Atlas/Cache/runs/x")
+
+    def test_claude_rules_on_posix(self):
+        m = load()
+        self.assertEqual(m.claude_abs("/tmp"), "/" + str(Path("/tmp").resolve()))
+        flags = m.isolation_flags("--settings --setting-sources", ["/tmp"])
+        self.assertIn("Read(/%s/**)" % str(Path("/tmp").resolve()), flags)
+        self.assertIn("Read(~/AppData/Roaming/**)", flags)
+
+    def test_npm_cmd_shim_runs_node_directly(self):
+        m = load()
+        d = Path(tempfile.mkdtemp())
+        script = d / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+        script.parent.mkdir(parents=True)
+        script.write_text("")
+        (d / "node.exe").write_text("")
+        shim = d / "codex.cmd"
+        # the shape npm's cmd-shim writes (backslashes; this test maps them to the local separator)
+        shim.write_text('@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n'
+                        'IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n'
+                        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n')
+        self.assertEqual(m.win_argv([str(shim), "exec", '-c', 'a="b"']), [str(d / "node.exe"), str(script), "exec", "-c", 'a="b"'])
+        self.assertEqual(m.win_argv(["C:/x/claude.exe", "-p"]), ["C:/x/claude.exe", "-p"])  # real executables are left alone
+        other = d / "other.cmd"
+        other.write_text("@echo off\r\nsomething %*\r\n")
+        self.assertEqual(m.win_argv([str(other), "a"]), [str(other), "a"])
+
+    def test_codex_on_windows_reads_its_package_not_all_of_appdata(self):
+        m = load()
+        m.WINDOWS = True
+        home = Path(tempfile.mkdtemp())
+        m.HOME = home
+        pkg = home / "AppData" / "Roaming" / "npm" / "node_modules" / "@openai" / "codex" / "bin"
+        pkg.mkdir(parents=True)
+        (pkg / "codex.js").write_text("")
+        node = home / "nodejs"
+        node.mkdir()
+        m.win_argv = lambda cmd: [str(node / "node.exe"), str(pkg / "codex.js")] + list(cmd[1:])
+        prof = m.codex_permissions(str(home / "AppData" / "Roaming" / "npm" / "codex.cmd"), [])
+        self.assertIn(json.dumps(str(pkg)), prof)
+        self.assertIn(json.dumps(str(node)), prof)
+        for broad in (home / "AppData" / "Roaming", home / "AppData", home):
+            self.assertNotIn(json.dumps(str(broad)) + '="read"', prof)
+
+    def test_pid_alive_never_signals_on_windows(self):
+        m = load()
+        m.WINDOWS = True
+        seen = []
+        m._win_pid_alive = lambda pid: seen.append(pid) or True
+        m.os = type("O", (), {"kill": lambda *a: self.fail("os.kill would terminate the process on Windows")})
+        self.assertTrue(m.pid_alive(1234))
+        self.assertEqual(seen, [1234])
+
+    def test_cancel_kills_the_whole_tree_on_windows(self):
+        m = load()
+        m.WINDOWS = True
+        calls = []
+        m.subprocess = type("S", (), {"run": staticmethod(lambda cmd, **kw: calls.append(cmd)), "DEVNULL": -3})
+        m.kill_tree(4321)
+        self.assertEqual(calls, [["taskkill", "/PID", "4321", "/T", "/F"]])
+
+    def test_worker_detaches_on_windows_and_falls_back_without_breakaway(self):
+        m = load()
+        m.WINDOWS = True
+        flags = []
+
+        class P:
+            def __init__(self, cmd, creationflags=0, **kw):
+                flags.append(creationflags)
+                if creationflags & 0x01000000:
+                    raise OSError("access denied")  # Chrome's job object does not allow breakaway
+        m.subprocess = type("S", (), {"Popen": P, "DEVNULL": -3, "STDOUT": -2})
+        m.spawn_detached(["py", "w"], None, {})
+        self.assertEqual(len(flags), 2)
+        self.assertTrue(flags[0] & 0x01000000 and flags[0] & 0x08000000 and flags[0] & 0x200)
+        self.assertEqual(flags[1], 0x08000000 | 0x200)
+
+    def test_posix_worker_gets_its_own_session(self):
+        m = load()
+        seen = {}
+
+        class P:
+            def __init__(self, cmd, **kw): seen.update(kw)
+        m.subprocess = type("S", (), {"Popen": P, "DEVNULL": -3, "STDOUT": -2})
+        m.spawn_detached(["py", "w"], None, {})
+        self.assertTrue(seen.get("start_new_session"))
+
+    def test_real_worker_lifecycle_on_this_os(self):
+        # spawn a real detached process, see it alive, stop its tree, see it gone
+        m = load()
+        import subprocess as sp, sys as _sys
+        p = m.spawn_detached([_sys.executable, "-c", "import time; time.sleep(30)"], sp.DEVNULL, dict(os.environ))
+        self.assertTrue(m.pid_alive(p.pid))
+        m.kill_tree(p.pid)
+        p.wait(timeout=10)
+        self.assertFalse(m.pid_alive(p.pid))
+
+    def test_tool_path_has_os_specific_dirs(self):
+        m = load()
+        m.MAC, m.WINDOWS = False, False
+        self.assertIn("/snap/bin", m.extra_tool_dirs())
+        self.assertIn(str(m.HOME / ".local" / "bin"), m.extra_tool_dirs())
+        m.WINDOWS = True
+        os.environ.setdefault("APPDATA", "/r")
+        self.assertTrue(any(d.endswith("npm") for d in m.extra_tool_dirs()))
+        self.assertTrue(any("Git" in d for d in m.extra_tool_dirs()))
+        self.assertEqual(m.env_for_tools()["PYTHONUTF8"], "1")
+
+
+class LinuxInstaller(unittest.TestCase):
+    """Runs host/install-linux.sh for real against a throwaway HOME."""
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux only")
+    def test_install_registers_wrapper_and_self_test_runs(self):
+        import subprocess as sp, shutil as sh
+        home = Path(tempfile.mkdtemp())
+        (home / ".config" / "google-chrome").mkdir(parents=True)
+        (home / ".config" / "BraveSoftware" / "Brave-Browser").mkdir(parents=True)
+        bin_ = home / ".local" / "bin"
+        bin_.mkdir(parents=True)
+        fake = bin_ / "claude"
+        fake.write_text("#!/bin/sh\n[ \"$1\" = --version ] && echo '9.9.9 (Claude Code)'\n")
+        fake.chmod(0o755)
+        here = Path(HOST).parent
+        shell = home / "login-shell"  # stands in for the user's login shell, so the machine's own CLIs don't leak in
+        shell.write_text('#!/bin/sh\necho "__PA_PATH__$HOME/.local/bin:/usr/bin:/bin"\n')
+        shell.chmod(0o755)
+        env = {"HOME": str(home), "PATH": "/usr/bin:/bin:" + os.path.dirname(sys.executable), "SHELL": str(shell)}
+        r = sp.run(["bash", str(here / "install-linux.sh")], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for b in ("google-chrome", "BraveSoftware/Brave-Browser"):
+            man = json.loads((home / ".config" / b / "NativeMessagingHosts" / "com.pratlas.claude.json").read_text())
+            self.assertEqual(man["name"], "com.pratlas.claude")
+            self.assertEqual(man["type"], "stdio")
+            self.assertEqual(man["path"], str(home / ".local" / "share" / "pr-atlas" / "pr-atlas-host"))
+            self.assertEqual(len(man["allowed_origins"]), 2)
+        self.assertFalse((home / ".config" / "chromium" / "NativeMessagingHosts").exists())
+        self.assertTrue((home / ".config" / "pr-atlas" / "config.json").exists())
+        self.assertIn('"claude": "9.9.9"', r.stdout)  # the self-test went through the wrapper and found our CLI
+        # speak native messaging to the wrapper, as Chrome does
+        import struct
+        body = json.dumps({"type": "ping"}).encode()
+        p = sp.run([man["path"], "chrome-extension://adabhbfbnhdnkkmcniocbgdapnmbigkh/"], input=struct.pack("=I", len(body)) + body,
+                   capture_output=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, timeout=60)
+        (n,) = struct.unpack("=I", p.stdout[:4])
+        reply = json.loads(p.stdout[4:4 + n])
+        self.assertEqual(reply["type"], "pong")
+        self.assertEqual(reply["agents"]["claude"], "9.9.9")
+        # uninstall removes the registrations
+        sp.run(["bash", str(here / "uninstall-linux.sh")], env=env, capture_output=True, timeout=60)
+        self.assertFalse((home / ".config" / "google-chrome" / "NativeMessagingHosts" / "com.pratlas.claude.json").exists())
+        self.assertFalse((home / ".local" / "share" / "pr-atlas").exists())
+
+
+class InstallersAgree(unittest.TestCase):
+    """The installers for each OS must register the same host name and extension IDs, and put files where the helper looks.
+    The PowerShell scripts are checked as text: there is no Windows machine in CI to run them."""
+
+    def read(self, rel):
+        return (Path(HOST).parent.parent / rel).read_text(encoding="utf-8")
+
+    def test_same_host_name_and_extension_ids(self):
+        mac = self.read("host/Install-Claude-Helper.command")
+        for rel in ("host/install-linux.sh", "host/Install-Helper-Windows.ps1"):
+            other = self.read(rel)
+            for token in ("com.pratlas.claude", "adabhbfbnhdnkkmcniocbgdapnmbigkh", "dkhjlcnkihdmphcanbipoomphadcpilc"):
+                self.assertIn(token, mac)
+                self.assertIn(token, other, rel)
+
+    def test_windows_installer_matches_the_helper(self):
+        ps = self.read("host/Install-Helper-Windows.ps1")
+        self.assertIn("Join-Path $env:LOCALAPPDATA 'PR-Atlas'", ps)  # = platform_dirs() on Windows
+        self.assertIn("pr-atlas-host.cmd", ps)
+        self.assertIn("-X utf8", ps)
+        for key in (r"Software\Google\Chrome", r"Software\Microsoft\Edge", r"Software\BraveSoftware\Brave-Browser"):
+            self.assertIn(key, ps)
+        self.assertNotIn("HKLM", ps)  # never needs admin
+        un = self.read("host/Uninstall-Helper-Windows.ps1")
+        self.assertIn(r"Software\Google\Chrome", un)
+
+    def test_one_liners_point_at_the_right_installers(self):
+        if not (Path(HOST).parent.parent / "install.sh").exists():
+            self.skipTest("install.sh and install.ps1 live in the public repo only")
+        sh = self.read("install.sh")
+        self.assertIn("host/install-linux.sh", sh)
+        self.assertIn("host/Install-Claude-Helper.command", sh)
+        self.assertIn(r"host\Install-Helper-Windows.ps1", self.read("install.ps1"))
+        modals = self.read("src/panel/modals.js")
+        for cmd in ("install.sh | zsh", "install.sh | bash", "install.ps1 | iex"):
+            self.assertIn(cmd, modals)
 
 if __name__ == "__main__":
     unittest.main()

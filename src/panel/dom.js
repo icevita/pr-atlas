@@ -1,5 +1,10 @@
 // DOM helpers: the element builder, icons, the modal and toast, clipboard, number and time formats.
 import { ui } from './state.js';
+// The computer Chrome runs on: install commands and shortcut labels differ per OS.
+const plat = String(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '').toLowerCase();
+export const OS = /win/.test(plat) ? 'windows' : /mac|iphone|ipad/.test(plat) ? 'mac' : 'linux';
+export const ALT_SHIFT = OS === 'mac' ? '⌥⇧' : 'Alt+Shift+';  // the extension's own shortcuts
+export const CMD_KEY = OS === 'mac' ? '⌘' : 'Ctrl+';
 export const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

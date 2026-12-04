@@ -1,6 +1,6 @@
 # Privacy
 
-Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your Mac. The only outside services involved are your code host (GitHub or GitLab, where your PR already lives) and the AI provider you choose: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), under your own account.
+Short version: **PR Atlas has no server, no account, no analytics and no tracking.** Everything runs in your browser and on your own computer. The only outside services involved are your code host (GitHub or GitLab, where your PR already lives) and the AI provider you choose: Anthropic (Claude Code), OpenAI (Codex) or GitHub (Copilot CLI), under your own account.
 
 ## What is sent where
 
@@ -20,10 +20,10 @@ PR Atlas never sends anything to its author or to any third party.
 | Where | What |
 |---|---|
 | Chrome extension storage | Saved guides per PR version, your ✓ ticks and place, settings, recent run stats |
-| `~/Library/Caches/PR-Atlas/` | Cached repo clones and worktrees, per-file diffs, analysis results, `host.log` |
-| `~/Library/Application Support/PR-Atlas/` | The helper and `config.json` |
+| `~/Library/Caches/PR-Atlas/` (Linux `~/.cache/pr-atlas/`, Windows `%LOCALAPPDATA%\\PR-Atlas\\Cache\\`) | Cached repo clones and worktrees, per-file diffs, analysis results, `host.log` |
+| `~/Library/Application Support/PR-Atlas/` (Linux `~/.local/share/pr-atlas/` and `~/.config/pr-atlas/`, Windows `%LOCALAPPDATA%\\PR-Atlas\\`) | The helper and `config.json` |
 
-All of it is private to your macOS user. To wipe it: remove the extension, run `host/Uninstall-Claude-Helper.command`, and delete the two folders above.
+All of it is private to your user account. To wipe it: remove the extension, run the helper's uninstaller for your system (see the README), and delete the folders above.
 
 ## Browser permissions, and why
 

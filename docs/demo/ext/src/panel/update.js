@@ -3,9 +3,9 @@
 // folder it runs from, after the panel has checked that Chrome loads PR Atlas from that same folder: the helper
 // writes a token into host/, and the panel reads it back through its own chrome-extension:// URL.
 import { S, ui } from './state.js';
-import { closeModal, h, showModal, toast } from './dom.js';
+import { OS, closeModal, h, showModal, toast } from './dom.js';
 import { hostCall } from './claude.js';
-import { installCmd, installWhere } from './modals.js';
+import { installCmd, installDir, installWhere } from './modals.js';
 
 const KEY = 'pa:update', DONE = 'pa:updated', DAY = 864e5, RETRY = 36e5;
 export const STORE = !!chrome.runtime.getManifest().update_url; // the Web Store adds update_url to installed manifests
@@ -78,8 +78,8 @@ function otherFolder(root, after) {
   showModal(h('div', { class: 'pa-settings pa-setup' }, h('h3', {}, after ? 'Chrome still runs PR Atlas ' + CURRENT : 'Chrome loads PR Atlas from another folder'),
     h('p', {}, after ? 'The update went to ' + root + ', but Chrome loads PR Atlas from a different folder.' : 'The Claude helper runs from ' + (root || 'another folder') + ', but Chrome loads PR Atlas from somewhere else, so an update there would not reach you.'),
     h('ol', {},
-      h('li', {}, installWhere, installCmd(), h('p', { class: 'pa-sub' }, 'It puts the latest PR Atlas in ~/PR-Atlas and connects the helper to it.')),
-      h('li', {}, 'In chrome://extensions, click Load unpacked, press ⌘⇧G, paste ~/PR-Atlas and click Select. From then on, updates are one click.')),
+      h('li', {}, installWhere, installCmd(), h('p', { class: 'pa-sub' }, 'It puts the latest PR Atlas in ' + installDir + ' and connects the helper to it.')),
+      h('li', {}, 'In chrome://extensions, click Load unpacked, ' + (OS === 'mac' ? 'press ⌘⇧G, paste ~/PR-Atlas and click Select' : OS === 'windows' ? 'and choose the PR-Atlas folder in your user folder' : 'press Ctrl+L, type ~/PR-Atlas and open it') + '. From then on, updates are one click.')),
     h('div', { class: 'pa-setup-foot' }, h('button', { class: 'pa-btn ghost', onclick: closeModal }, 'Close'))));
 }
 // after the restart: say it worked, or explain why Chrome still runs the old version

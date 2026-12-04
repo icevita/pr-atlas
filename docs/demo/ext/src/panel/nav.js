@@ -1,7 +1,7 @@
 // Moving through the guide: selection, steps and ideas, jumping GitHub's diff to files and lines,
 // switching between the side panel and full screen, and following the file on screen in GitHub.
 import { S, TAB, WIDE, isReviewed, item, ui, site } from './state.js';
-import { toast } from './dom.js';
+import { CMD_KEY, toast } from './dom.js';
 import { flushSaves, markHandoff, saveSel } from './store.js';
 import { tabJump } from './tab.js';
 import { setReviewed, warmNext } from './viewed.js';
@@ -135,7 +135,7 @@ export async function expandFull() {
   if (r && r.ok) { window.close(); return; }
   const why = r && r.error;
   const host = S.pr?.host;
-  toast(why === 'reload' ? 'Reload the ' + site() + ' tab once (⌘R), then try full screen again.'
+  toast(why === 'reload' ? 'Reload the ' + site() + ' tab once (' + CMD_KEY + 'R), then try full screen again.'
     : why === 'not-pr' ? 'Full screen works on a pull request page.'
     : host && host !== 'github.com' && host !== 'gitlab.com' ? 'Full screen works on github.com and gitlab.com. On ' + host + ', use the side panel.'
     : 'Full screen could not open on this page. Reload the ' + site() + ' tab and try again.', 7000);

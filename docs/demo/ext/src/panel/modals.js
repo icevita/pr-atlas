@@ -1,6 +1,6 @@
 // Modals: find a file, keyboard help, settings, connecting Claude Code, and asking Claude about a file.
 import { AGENTS, AGENT_NAMES, S, agent, aiFull, aiName, pinned, site, syncOn, ui, wrapCode } from './state.js';
-import { closeModal, copyText, fmtUsd, h, kbd, logo, median, showModal, svgIcon, toast } from './dom.js';
+import { ALT_SHIFT, CMD_KEY, OS, closeModal, copyText, fmtUsd, h, kbd, logo, median, showModal, svgIcon, toast } from './dom.js';
 import { saveCache, saveSettings } from './store.js';
 import { renderMarkdown } from './richtext.js';
 import { syncViewed } from './viewed.js';
@@ -10,11 +10,18 @@ import { renderAll, renderPanel } from './views.js';
 import { rebuild } from './main.js';
 import { updateField } from './update.js';
 // The helper installer, the same for unpacked and Chrome Web Store installs: the one-liner downloads
-// (or updates) the repo in ~/PR-Atlas and runs host/Install-Claude-Helper.command, which registers
+// (or updates) the repo in ~/PR-Atlas and runs the helper installer for this OS (host/), which registers
 // both extension IDs. It works from any folder, so no "run it from the PR Atlas folder" step.
-const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/main/install.sh | zsh';
-export const installWhere = 'Open the Terminal app (a regular terminal, not inside an AI tool) and paste:';
-export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command in Terminal; desktop apps alone don\'t add it.');
+const RAW = 'https://raw.githubusercontent.com/icevita/pr-atlas/main/';
+export const INSTALL = {
+  mac: { cmd: 'curl -fsSL ' + RAW + 'install.sh | zsh', where: 'Open the Terminal app (a regular terminal, not inside an AI tool) and paste:', dir: '~/PR-Atlas' },
+  linux: { cmd: 'curl -fsSL ' + RAW + 'install.sh | bash', where: 'Open a terminal (a regular one, not inside an AI tool) and paste:', dir: '~/PR-Atlas' },
+  windows: { cmd: 'irm ' + RAW + 'install.ps1 | iex', where: 'Open PowerShell (Start menu, type PowerShell; not inside an AI tool) and paste:', dir: '%USERPROFILE%\\PR-Atlas' },
+};
+const INSTALL_CMD = INSTALL[OS].cmd;
+export const installWhere = INSTALL[OS].where;
+export const installDir = INSTALL[OS].dir;
+export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command-line tool; desktop apps alone don\'t add it.');
 export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
 // Ask Claude about a file: a modal, so the flow underneath never moves
 export function openAsk(n) {
@@ -56,18 +63,18 @@ export function openSearch() {
     else if (e.key === 'Enter' && items[cursor]) { const id = items[cursor].id; closeModal(); if (e.metaKey || e.ctrlKey) openInDiff(id); else select(id); }
     else if (e.key === 'Escape') closeModal();
   });
-  showModal(h('div', { class: 'pa-search' }, input, list, h('div', { class: 'pa-search-foot' }, kbd('↑↓'), ' move ', kbd('↵'), ' select ', kbd('⌘↵'), ' open diff ', kbd('Esc'), ' close')));
+  showModal(h('div', { class: 'pa-search' }, input, list, h('div', { class: 'pa-search-foot' }, kbd('↑↓'), ' move ', kbd('↵'), ' select ', kbd(CMD_KEY + '↵'), ' open diff ', kbd('Esc'), ' close')));
   draw(); input.focus();
 }
 export function openHelp() {
   const rows = [
     ['Review', [['Space', 'Start or continue; on a file: mark reviewed and go to the next'], ['J / K', 'Next / previous file'], ['N / P', 'Next / previous idea'], ['1 – 9', 'Show code spot 1–9 of the current file'], ['Enter', 'Show the current file in ' + site()], ['Esc', 'Back to all ideas'], ['E', 'Ask the AI about the current file'], ['/', 'Find a file']]],
-    ['With ' + site(), [['Scroll', 'The panel follows the file you are reading in the diff'], ['Click', 'A file or a code spot scrolls ' + site() + ' to those exact lines'], ['⌥⇧A', 'Open or close PR Atlas on this tab'], ['⌥⇧J / ⌥⇧K', 'Next / previous file, even with the panel in the background']]],
+    ['With ' + site(), [['Scroll', 'The panel follows the file you are reading in the diff'], ['Click', 'A file or a code spot scrolls ' + site() + ' to those exact lines'], [ALT_SHIFT + 'A', 'Open or close PR Atlas on this tab'], [ALT_SHIFT + 'J / ' + ALT_SHIFT + 'K', 'Next / previous file, even with the panel in the background']]],
     ['Full screen', [['⤢', 'The expand button in the header opens the big view over the page'], ['Esc', 'Back to the side panel'], ['M', 'Map of the current idea (side panel)'], ['C', 'Run the AI again']]]
   ];
   showModal(h('div', { class: 'pa-help' }, h('h3', {}, 'Keyboard & mouse'),
     h('div', { class: 'pa-help-grid' }, ...rows.map(([title, items]) => h('div', {}, h('h4', {}, title), ...items.map(([k, d]) => h('div', { class: 'pa-help-row' }, h('span', { class: 'keys' }, ...k.split(/\s+/).map(x => /^[\/|]$/.test(x) ? h('span', {}, x) : kbd(x))), h('span', {}, d)))))),
-    h('p', { class: 'pa-sub' }, 'Change the ⌥⇧ shortcuts at chrome://extensions/shortcuts.')));
+    h('p', { class: 'pa-sub' }, 'Change the ' + ALT_SHIFT.replace(/\+$/, '') + ' shortcuts at chrome://extensions/shortcuts.')));
 }
 export function openSettings() {
   const sel = (key, opts) => {
