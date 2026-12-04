@@ -20,8 +20,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/demo.gif" alt="Real run of PR Atlas on facebook/react #18000: main ideas, files in flow order, GitHub scrolling to each spot, full screen" width="900"><br>
-  <i>A real run on <a href="https://github.com/facebook/react/pull/18000">facebook/react #18000</a> (24 files): 3 main ideas in about 80 seconds.</i>
+  <img src="docs/img/demo.gif" alt="Real run of PR Atlas on react/react #18000: main ideas, files in flow order, GitHub scrolling to each spot, full screen" width="900"><br>
+  <i>A real run on <a href="https://github.com/react/react/pull/18000">react/react #18000</a> (24 files): 3 main ideas in 73 seconds.</i>
 </p>
 
 ## Why

@@ -165,8 +165,9 @@ function stepName(id) {
 }
 // every idea keeps one number and one color everywhere: cards, idea header, In GitHub bar, map
 const ideaIndex = ch => S.view.ideas.indexOf(ch);
-// ideas are told apart by number, not hue: hue is kept for meaning (file role, risk, check, diff)
-export const ideaColor = () => 'var(--idea)';
+// a calm palette (--i1..--i8 in panel.css, light and dark) so ideas can be told apart while scrolling; the number stays too
+const IDEA_HUES = 8;
+export const ideaColor = ch => { const i = ch ? ideaIndex(ch) : -1; return i < 0 ? 'var(--idea)' : 'var(--i' + (i % IDEA_HUES + 1) + ')'; };
 const ideaChip = (ch, cls = '') => h('span', { class: 'pa-inum' + (cls ? ' ' + cls : ''), style: '--ic:' + ideaColor(ch) }, String(ideaIndex(ch) + 1));
 const skimChip = (cls = '') => h('span', { class: 'pa-inum skim' + (cls ? ' ' + cls : ''), title: 'Skim' }, 'S');
 // where a file sits in the guide: "(3) Cancel subscriptions before…" or "(S) Skim · Makefile targets"
