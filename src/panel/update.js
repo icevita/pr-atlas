@@ -17,7 +17,8 @@ export const newer = (a, b) => {
 };
 const helperCan = () => !newer('3.11.0', S.claude.host || '0'); // helpers before 3.11 don't know these calls
 export const U = { latest: '', root: '', checked: 0, tried: 0, busy: '', error: '' };
-export const updateReady = () => !STORE && !!U.latest && newer(U.latest, CURRENT);
+const updatesOff = () => S.claude.status === 'ok' && S.claude.selfUpdate === false; // self_update: false in the helper's config
+export const updateReady = () => !STORE && !updatesOff() && !!U.latest && newer(U.latest, CURRENT);
 
 export function paintUpdateDot() {
   const b = ui.settingsBtn; if (!b) return;
@@ -31,7 +32,7 @@ export async function checkForUpdate(force = false) {
   Object.assign(U, { latest: saved.latest || '', root: saved.root || '', checked: saved.checked || 0, tried: saved.tried || 0 });
   paintUpdateDot();
   if (!force && (Date.now() - U.checked < DAY || Date.now() - U.tried < RETRY)) return;
-  if (S.claude.status !== 'ok' || !helperCan()) return;
+  if (S.claude.status !== 'ok' || !helperCan() || updatesOff()) return;
   U.tried = Date.now();
   const r = await hostCall('update-check', {}, 30000);
   if (r.ok) Object.assign(U, { latest: r.latest || '', root: r.root || '', checked: Date.now(), error: '' });
@@ -43,6 +44,10 @@ export async function checkForUpdate(force = false) {
 export function updateField(rerender) {
   if (STORE) return '';
   const body = [];
+  if (updatesOff()) {
+    body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. One-click updates are turned off in the helper’s config.json (self_update). To update, run the install command again.'));
+    return h('div', { class: 'pa-field' }, h('label', {}, 'Updates'), ...body);
+  }
   if (U.busy) body.push(h('div', { class: 'pa-inline-job' }, h('span', { class: 'pa-dot' }), h('span', {}, U.busy)));
   else if (S.claude.status !== 'ok') body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. Connect an AI (Settings above) to get one-click updates.'));
   else if (!helperCan()) body.push(h('p', { class: 'pa-sub' }, 'PR Atlas ' + CURRENT + '. One-click updates need the newer Claude helper. ' + installWhere), installCmd());

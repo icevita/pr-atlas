@@ -2,6 +2,10 @@
 #   irm https://raw.githubusercontent.com/icevita/pr-atlas/main/install.ps1 | iex
 # Downloads PR Atlas to %USERPROFILE%\PR-Atlas (override with $env:PR_ATLAS_DIR), connects it to your AI CLI,
 # and tells you how to add it to Chrome. Re-run to update. No administrator rights needed.
+# Pinned to a tagged release:
+#   $env:PR_ATLAS_VERSION='v3.15.0'; irm https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/install.ps1 | iex
+# Optional settings, as in install.sh: PR_ATLAS_VERSION, PR_ATLAS_SHA256 (of the .zip), PR_ATLAS_AGENT_LOCK=claude,
+# PR_ATLAS_SELF_UPDATE=off|on (off by default for pinned installs), PR_ATLAS_REQUIRE_RESTRICTED=1.
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest is very slow with the progress bar on PowerShell 5.1
@@ -10,15 +14,34 @@
   $Branch = if ($env:PR_ATLAS_BRANCH) { $env:PR_ATLAS_BRANCH } else { 'main' }
   $Dest = if ($env:PR_ATLAS_DIR) { $env:PR_ATLAS_DIR } else { Join-Path $HOME 'PR-Atlas' }
 
+  $Tag = "$env:PR_ATLAS_VERSION"
+  if ($Tag) {
+    if ($Tag -match '^\d+\.\d+\.\d+$') { $Tag = "v$Tag" }
+    if ($Tag -notmatch '^v\d+\.\d+\.\d+$') { throw "PR_ATLAS_VERSION must be a release tag like v3.15.0 (got: $Tag)" }
+    $Url = "https://github.com/$Repo/archive/refs/tags/$Tag.zip"; $What = "$Repo@$Tag, pinned"
+    if (-not $env:PR_ATLAS_SELF_UPDATE) { $env:PR_ATLAS_SELF_UPDATE = 'off' }  # a pinned install stays on its tag
+  } else {
+    $Url = "https://github.com/$Repo/archive/refs/heads/$Branch.zip"; $What = "$Repo@$Branch"
+  }
   $Tmp = Join-Path ([IO.Path]::GetTempPath()) ('pr-atlas-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $Tmp | Out-Null
   try {
-    Write-Host "Downloading PR Atlas ($Repo@$Branch)..."
+    Write-Host "Downloading PR Atlas ($What)..."
     $Zip = Join-Path $Tmp 'pr-atlas.zip'
-    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $Zip
-    Expand-Archive -Path $Zip -DestinationPath $Tmp
-    $Src = Get-ChildItem -Directory $Tmp | Select-Object -First 1
+    Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Zip
+    if ($env:PR_ATLAS_SHA256) {
+      $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash.ToLower()
+      if ($got -ne $env:PR_ATLAS_SHA256.ToLower()) { throw "Checksum mismatch: expected $($env:PR_ATLAS_SHA256), got $got. Nothing was installed." }
+      Write-Host 'Checksum matches'
+    }
+    $X = Join-Path $Tmp 'x'
+    Expand-Archive -Path $Zip -DestinationPath $X
+    $Src = Get-ChildItem -Directory $X | Select-Object -First 1
     if (-not $Src -or -not (Test-Path -LiteralPath (Join-Path $Src.FullName 'manifest.json'))) { throw 'Download looks wrong (no manifest.json).' }
+    if ($Tag) {
+      $v = (Get-Content -Raw -LiteralPath (Join-Path $Src.FullName 'manifest.json') | ConvertFrom-Json).version
+      if ("v$v" -ne $Tag) { throw "The $Tag download says it is version $v. Nothing was installed." }
+    }
 
     if (Test-Path -LiteralPath $Dest) {
       if (-not (Test-Path -LiteralPath (Join-Path $Dest 'manifest.json')) -or -not (Test-Path -LiteralPath (Join-Path $Dest 'host\pr_atlas_host.py'))) { throw "$Dest exists and is not PR Atlas. Set `$env:PR_ATLAS_DIR to another folder." }

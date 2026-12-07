@@ -93,6 +93,26 @@ Want the newest build before it reaches the store, or to hack on it? Do step 2, 
 
 Updates are one click: when a new version is on GitHub, the settings gear in the panel gets a dot and Settings shows **Update to X.Y.Z**. PR Atlas downloads it, keeps a backup and restarts itself.
 
+### Optional settings for organizations
+
+By default nothing changes. Teams that want tighter control can set these when they run the one-line installer (environment variables), or later with `python3 ~/PR-Atlas/host/pr_atlas_host.py --configure key=value`. They are stored in the helper's `config.json` (`~/Library/Application Support/PR-Atlas/` on macOS, `~/.config/pr-atlas/` on Linux, `%LOCALAPPDATA%\PR-Atlas\` on Windows). The extension shows them but can't change them.
+
+| Installer variable | `config.json` | What it does |
+|---|---|---|
+| `PR_ATLAS_VERSION=v3.15.0` | | Installs that release tag instead of `main`, and checks the downloaded version matches. Turns one-click updates off unless `PR_ATLAS_SELF_UPDATE=on`. |
+| `PR_ATLAS_SHA256=<hex>` | | Refuses the download unless its SHA-256 matches. |
+| `PR_ATLAS_SELF_UPDATE=off` | `"self_update": false` | No update checks and no one-click updates. |
+| `PR_ATLAS_AGENT_LOCK=claude` | `"agent_lock": "claude"` | Only that AI runs (`claude`, `codex` or `copilot`). Use it when your organization allows only one AI provider. |
+| `PR_ATLAS_REQUIRE_RESTRICTED=1` | `"require_restricted": true` | Claude Code builds without `--restricted` read only the diff, not the repo checkout. |
+
+Example, a Mac install pinned to a release and limited to Claude Code:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/install.sh | PR_ATLAS_VERSION=v3.15.0 PR_ATLAS_AGENT_LOCK=claude zsh
+```
+
+Re-running the installer without a variable keeps that setting as it is. Use `agent_lock=none` or `self_update=on` with `--configure` to undo.
+
 **Prefer doing it by hand?** Download this repo ([zip](https://github.com/icevita/pr-atlas/archive/refs/heads/main.zip)) or `git clone` it into a permanent folder, run its helper installer, then Load unpacked that folder:
 
 | System | Install | Remove |

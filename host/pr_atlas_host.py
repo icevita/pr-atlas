@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.14.0"
+VERSION = "3.15.0"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 WINDOWS = os.name == "nt"
@@ -102,6 +102,46 @@ def load_config():
         return json.loads(CONFIG.read_text())
     except Exception:
         return {}
+
+
+# ---- admin settings in config.json. They are set by the installer (or by hand, or with --configure), never by the
+# extension: a web page that talks to the panel must not be able to lift them.
+#   "agent_lock": "claude"         only this AI may run; the others are refused even if installed
+#   "self_update": false           no update checks or one-click updates; reinstall a tagged release to update
+#   "require_restricted": true     Claude Code builds without --restricted get the diff only, never the checkout
+CONFIG_KEYS = {"agent_lock": ("claude", "codex", "copilot", ""), "self_update": (True, False), "require_restricted": (True, False)}
+
+
+def agent_lock(cfg=None):
+    v = (cfg if cfg is not None else load_config()).get("agent_lock") or ""
+    return v if v in AGENTS else ("claude" if v else "")  # an unknown value locks to the safest choice, not to none
+
+
+def self_update_on(cfg=None):
+    return (cfg if cfg is not None else load_config()).get("self_update", True) is not False
+
+
+def configure(args):
+    """--configure key=value …: merge admin settings into config.json, keeping everything else."""
+    cfg = load_config()
+    for a in args:
+        k, _, v = a.partition("=")
+        k = k.strip().replace("-", "_")
+        v = {"true": True, "on": True, "yes": True, "1": True, "false": False, "off": False, "no": False, "0": False,
+             "none": "", "": ""}.get(v.strip().lower(), v.strip().lower())
+        if k not in CONFIG_KEYS:
+            raise SystemExit("Unknown setting: %s (known: %s)" % (k, ", ".join(sorted(CONFIG_KEYS))))
+        if v not in CONFIG_KEYS[k]:
+            raise SystemExit("Bad value for %s: %s" % (k, a.partition("=")[2]))
+        if v == "" or (k == "self_update" and v is True) or (k == "require_restricted" and v is False):
+            cfg.pop(k, None)  # back to the default
+        else:
+            cfg[k] = v
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_name(CONFIG.name + ".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    os.replace(tmp, CONFIG)
+    return {k: cfg[k] for k in CONFIG_KEYS if k in cfg}
 
 
 # ---------------------------------------------------------------- tools
@@ -211,10 +251,14 @@ def isolation_flags(help_text, read_dirs):
     elif "--setting-sources" in help_text:
         out += ["--setting-sources", "user"]
     if "--settings" in help_text:
-        out += ["--settings", json.dumps({"disableAllHooks": True})]
+        # blockReadsOutsideWorkingDirectories (Claude Code 2.1.257+): Read, Grep and Glob refuse any path outside the
+        # working directories (the checkout, plus the run folder through --add-dir), whatever the allow rules say
+        out += ["--settings", json.dumps({"disableAllHooks": True, "permissions": {"blockReadsOutsideWorkingDirectories": True}})]
     if read_dirs:
-        # only reads inside these folders are pre-approved; anything else needs a permission nobody can grant in -p mode
-        out += ["--allowedTools"] + ["Read(%s/**)" % claude_abs(d) for d in read_dirs] + ["Grep", "Glob"]
+        # only reads inside these folders are pre-approved; anything else needs a permission nobody can grant in -p mode.
+        # Grep and Glob are NOT allowed by bare name: a bare allow would approve a search of any folder. Inside the
+        # working directories they need no approval, and Read(...) rules cover them elsewhere.
+        out += ["--allowedTools"] + ["Read(%s/**)" % claude_abs(d) for d in read_dirs]
     out += ["--disallowedTools"] + ["%s(%s)" % (t, p) for t in ("Read", "Grep", "Glob") for p in SECRET_DIRS + SYSTEM_DIRS + EXTRA_DENY]
     return out
 
@@ -1342,9 +1386,14 @@ MODEL_RE = re.compile(r"^\w[\w.\-\[\]:/]*$")
 
 
 def pick_agent(payload, env):
-    want = payload.get("agent") or load_config().get("agent") or "claude"
+    cfg = load_config()
+    want = payload.get("agent") or cfg.get("agent") or "claude"
     if want not in AGENTS:
         raise RuntimeError("Unknown AI: %s" % str(want)[:40])
+    lock = agent_lock(cfg)
+    if lock and want != lock:
+        raise RuntimeError("This PR Atlas helper is locked to %s (agent_lock in %s), so %s can't be used. Pick %s in Settings."
+                           % (AGENT_NAMES[lock], CONFIG, AGENT_NAMES[want], AGENT_NAMES[lock]))
     exe = which(want, env)
     if not exe:
         raise RuntimeError(AGENT_SETUP[want])
@@ -1406,7 +1455,11 @@ def run_agent(kind, payload, job):
         help_text = ""
         if agent == "claude":
             help_text = claude_flags(exe, env)
-            if has_repo and not ("--restricted" in help_text or "--setting-sources" in help_text):
+            if has_repo and load_config().get("require_restricted") and "--restricted" not in help_text:
+                log("require_restricted: claude has no --restricted; not using the checkout")
+                progress(job, "Your PR Atlas config requires Claude Code with --restricted. Update Claude Code to let it read the repository. Continuing with the diff only.")
+                cwd, has_repo = run_dir, False
+            elif has_repo and not ("--restricted" in help_text or "--setting-sources" in help_text):
                 # An old Claude Code would load .claude/settings.json (hooks, env) from the PR's checkout: never run there.
                 log("claude too old for --setting-sources; not using the checkout")
                 progress(job, "Update Claude Code to let it read the repository safely. Continuing with the diff only.")
@@ -1743,13 +1796,19 @@ def agent_version(agent, exe, env):
 
 def ping():
     env = env_for_tools()
+    cfg = load_config()
+    lock = agent_lock(cfg)
     agents = {}
     for a in AGENTS:
-        exe = which(a, env)
+        exe = which(a, env) if not lock or a == lock else None  # a locked-out AI is not even looked at
         agents[a] = agent_version(a, exe, env) if exe else None
     if not any(agents.values()):
+        if lock:
+            return {"type": "status-error", "error": "%s not found. This PR Atlas helper is locked to it (agent_lock in config.json). %s"
+                    % (AGENT_NAMES[lock], AGENT_SETUP[lock])}
         return {"type": "status-error", "error": "No AI found on this %s. Install Claude Code, Codex or GitHub Copilot CLI, sign in once, then re-run the installer." % OS_NAME}
-    return {"type": "pong", "claude": agents.get("claude"), "agents": agents, "gh": bool(which("gh", env)), "git": bool(which("git", env)), "host": VERSION}
+    return {"type": "pong", "claude": agents.get("claude"), "agents": agents, "gh": bool(which("gh", env)), "git": bool(which("git", env)), "host": VERSION,
+            "lock": lock, "selfUpdate": self_update_on(cfg), "restricted": bool(cfg.get("require_restricted"))}
 
 
 # ---------------------------------------------------------------- self-update (unpacked / GitHub installs)
@@ -1776,6 +1835,12 @@ def update_urls():
         return base + "/manifest.json", base + "/main.tar.gz"
     return ("https://raw.githubusercontent.com/%s/main/manifest.json" % UPDATE_REPO,
             "https://github.com/%s/archive/refs/heads/main.tar.gz" % UPDATE_REPO)
+
+
+def updates_allowed():
+    if not self_update_on():
+        raise RuntimeError("Updates are turned off in this helper's config (self_update: false in %s). "
+                           "To update, run the install command again (with PR_ATLAS_VERSION for a pinned release)." % CONFIG)
 
 
 def fetch_bytes(url, limit, timeout):
@@ -1816,6 +1881,7 @@ def ext_root():
 
 
 def update_check(payload):
+    updates_allowed()
     try:
         root = ext_root()
     except Exception:
@@ -1829,6 +1895,7 @@ def update_check(payload):
 
 
 def update_probe(payload):
+    updates_allowed()
     root = ext_root()
     token = base64.urlsafe_b64encode(os.urandom(18)).decode("ascii")
     (root / "host" / PROBE).write_text(token)
@@ -1939,6 +2006,7 @@ def update_apply(payload):
     if not _update_lock.acquire(blocking=False):
         raise RuntimeError("An update is already running.")
     try:
+        updates_allowed()
         root = ext_root()
         cur = read_manifest(root)["version"]
         update_cleanup()
@@ -1986,6 +2054,9 @@ def main():
         r = ping()
         r["helper"] = os.path.abspath(__file__)  # which copy the launcher runs (the extension folder's, normally)
         print(json.dumps(r, indent=2))
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "--configure":
+        print(json.dumps(configure(sys.argv[2:])))
         return
     if len(sys.argv) > 2 and sys.argv[1] == "--worker":
         worker_main(sys.argv[2])

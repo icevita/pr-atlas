@@ -157,7 +157,7 @@ chrome.runtime.onConnect.addListener(page => {
     nativeError = null;
     try { native = chrome.runtime.connectNative(HOST); } catch (e) { nativeError = e.message; return null; }
     native.onMessage.addListener(msg => {
-      if (msg.type === 'pong') { settle({ type: 'status', ok: true, version: msg.claude, agents: msg.agents, gh: msg.gh, git: msg.git, host: msg.host }); return; }
+      if (msg.type === 'pong') { settle({ type: 'status', ok: true, version: msg.claude, agents: msg.agents, gh: msg.gh, git: msg.git, host: msg.host, lock: msg.lock || '', selfUpdate: msg.selfUpdate !== false, restricted: !!msg.restricted }); return; }
       if (msg.type === 'host-down') settle({ type: 'status', ok: false, error: msg.error });
       try { page.postMessage(msg); } catch {}
     });

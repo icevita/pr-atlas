@@ -79,7 +79,8 @@ async function checkClaudeNow(force) {
   S.claude.status = 'checking';
   const p = getPort();
   const res = await new Promise(resolve => { pending.set('status', resolve); p.postMessage({ type: 'status' }); setTimeout(() => resolve({ ok: false, error: 'No answer from the PR Atlas helper.' }), 15000); });
-  S.claude = res.ok ? { status: 'ok', version: res.version, agents: res.agents || { claude: res.version || '?' }, host: res.host || '', gh: !!res.gh } : { status: 'missing', error: res.error };
+  S.claude = res.ok ? { status: 'ok', version: res.version, agents: res.agents || { claude: res.version || '?' }, host: res.host || '', gh: !!res.gh,
+    lock: res.lock || '', selfUpdate: res.selfUpdate !== false, restricted: !!res.restricted } : { status: 'missing', error: res.error };
   return S.claude;
 }
 function basePayload() {
