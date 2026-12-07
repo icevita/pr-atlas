@@ -65,6 +65,17 @@ $cmd = (@('@echo off') + $(if ($utf8) { @('chcp 65001 >nul') } else { @() }) + $
 [IO.File]::WriteAllText($Wrapper, $cmd + "`r`n", (New-Object Text.UTF8Encoding $false))
 $Config = Join-Path $App 'config.json'
 if (-not (Test-Path -LiteralPath $Config)) { [IO.File]::WriteAllText($Config, '{ "use_subscription": true, "repos": {} }') }
+# Admin settings, from the one-line installer's environment (see "Optional settings for organizations" in the README).
+# Unset variables leave the current setting alone, so a plain re-run never lifts a lock.
+$Set = @()
+if ($env:PR_ATLAS_AGENT_LOCK) { $Set += "agent_lock=$($env:PR_ATLAS_AGENT_LOCK)" }
+if ($env:PR_ATLAS_SELF_UPDATE) { $Set += "self_update=$($env:PR_ATLAS_SELF_UPDATE)" }
+if ($env:PR_ATLAS_REQUIRE_RESTRICTED) { $Set += "require_restricted=$($env:PR_ATLAS_REQUIRE_RESTRICTED)" }
+if ($Set.Count) {
+  $out = & $Py -X utf8 $HereHost --configure @Set
+  if ($LASTEXITCODE -ne 0) { throw 'Could not save the PR Atlas settings (see above).' }
+  Write-Host "Settings:     $out"
+}
 
 # 4. Native-messaging manifest + registry key for each Chromium browser (all under HKCU)
 $Manifest = [ordered]@{

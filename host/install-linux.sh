@@ -44,6 +44,13 @@ exec $(q "$PY") $(q "$APP/pr_atlas_host.py") "\$@"
 WRAP
 chmod 755 "$APP/pr-atlas-host" "$APP/pr_atlas_host.py"
 [ -f "$CONF/config.json" ] || echo '{ "use_subscription": true, "repos": {} }' > "$CONF/config.json"
+# Admin settings, from the one-line installer's environment (see "Optional settings for organizations" in the README).
+# Unset variables leave the current setting alone, so a plain re-run never lifts a lock.
+set --
+if [ -n "${PR_ATLAS_AGENT_LOCK:-}" ]; then set -- "$@" "agent_lock=$PR_ATLAS_AGENT_LOCK"; fi
+if [ -n "${PR_ATLAS_SELF_UPDATE:-}" ]; then set -- "$@" "self_update=$PR_ATLAS_SELF_UPDATE"; fi
+if [ -n "${PR_ATLAS_REQUIRE_RESTRICTED:-}" ]; then set -- "$@" "require_restricted=$PR_ATLAS_REQUIRE_RESTRICTED"; fi
+if [ $# -gt 0 ]; then echo "Settings:     $("$PY" "$HERE/pr_atlas_host.py" --configure "$@")"; fi
 
 # 3. Register the native-messaging host for every Chromium browser that has a profile folder
 json_str() { printf '"%s"' "$(printf %s "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }

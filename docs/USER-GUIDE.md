@@ -64,7 +64,7 @@ What differs from GitHub: **Share with team** and the API side of the Viewed syn
 
 Open any PR on github.com and click the PR Atlas toolbar icon (or press **⌥⇧A**). A **thin side panel** opens on the right for that tab only (other tabs stay clean). Click the icon again to close it.
 
-**Updates.** The Chrome Web Store version updates itself. An unpacked folder updates in one click: when a newer PR Atlas is on GitHub, the settings gear gets a small dot, and Settings offers **Update to X.Y.Z**. The Claude helper downloads it into your PR Atlas folder, keeps a backup of the old version in `~/Library/Application Support/PR-Atlas/backups/`, and restarts PR Atlas; open GitHub tabs get the new version without a reload. The helper checks GitHub at most once a day. It only updates the folder Chrome actually loads, and it leaves a git checkout with local changes alone.
+**Updates.** The Chrome Web Store version updates itself. An unpacked folder updates in one click: when a newer PR Atlas is on GitHub, the settings gear gets a small dot, and Settings offers **Update to X.Y.Z**. The Claude helper downloads it into your PR Atlas folder, keeps a backup of the old version in `~/Library/Application Support/PR-Atlas/backups/`, and restarts PR Atlas; open GitHub tabs get the new version without a reload. The helper checks GitHub at most once a day. Pinned installs and `"self_update": false` turn this off. It only updates the folder Chrome actually loads, and it leaves a git checkout with local changes alone.
 
 Updated the folder some other way? Reload PR Atlas in `chrome://extensions`. (If a GitHub tab still misbehaves, full screen tells you to reload it.)
 
@@ -124,15 +124,21 @@ Your repositories are never modified: everything happens in the cache folder. `A
   "copilot_path": "/custom/path/to/copilot",
   "tighten": true,
   "tighten_model": "haiku",
-  "codex_user_config": false
+  "codex_user_config": false,
+  "agent_lock": "claude",
+  "self_update": false,
+  "require_restricted": true
 }
 ```
+The last three are optional settings for organizations; leave them out and nothing changes. `agent_lock` lets only that AI run (`claude`, `codex` or `copilot`), and the panel's AI picker is locked. `self_update: false` turns off update checks and one-click updates. `require_restricted: true` gives the repo checkout only to Claude Code builds that support `--restricted`. The extension shows them but can't change them. Set them with the installer (`PR_ATLAS_AGENT_LOCK=claude`, `PR_ATLAS_SELF_UPDATE=off`, `PR_ATLAS_REQUIRE_RESTRICTED=1`), by editing this file, or with `python3 ~/PR-Atlas/host/pr_atlas_host.py --configure agent_lock=claude` (`agent_lock=none` undoes it). Re-running the installer keeps them.
+
+**Pinned install.** To install a fixed release instead of the newest code, take the installer from the release tag and name the tag: `curl -fsSL https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/install.sh | PR_ATLAS_VERSION=v3.15.0 zsh` (Windows: `$env:PR_ATLAS_VERSION='v3.15.0'; irm https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/install.ps1 | iex`). The installer checks the download is that version, and `PR_ATLAS_SHA256` can verify the archive. A pinned install turns one-click updates off, so it stays on its release; add `PR_ATLAS_SELF_UPDATE=on` to keep them.
 `tighten` / `tighten_model` control the quick pass that shortens notes over their word limit (Claude; Codex and Copilot use `tighten_model_codex` / `tighten_model_copilot`, default: their default model). `codex_user_config: true` lets Codex load your `~/.codex/config.toml` (for example a company model provider); by default it is ignored so that no MCP servers or sandbox overrides from it apply. `repos` lets the helper reuse an existing local clone instead of cloning again. It only adds a worktree and fetches the PR ref, and never touches your working copy.
 
 ## Safety
 The AI reads code that someone else wrote, so the helper treats the PR as untrusted:
 - Claude runs in restricted mode (or, on older Claude Code, with only your own user settings): a `.claude/settings.json`, hooks or `env` committed in the PR are never loaded, and hooks are off. If your Claude Code is too old for either, Claude works from the diff only and the panel says so.
-- Claude may read only the run folder and the PR's checkout. Reads of `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support are refused. It has no shell, no edits and no web access.
+- Claude may read only the run folder and the PR's checkout. Read, Grep and Glob outside them are refused (Grep and Glob are not pre-approved on every path). Reads of `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config`, `~/.claude`, Keychains and Application Support are refused. It has no shell, no edits and no web access.
 - Codex runs `codex exec` with a permission profile that denies every file read except the system basics, the Codex install, the run folder and the PR's checkout (and explicitly `~/.codex`, where its login lives). Its sandbox blocks writes and the network, web search is off, and `AGENTS.md` files in the PR are ignored. Your `~/.codex/config.toml` is not loaded unless you opt in.
 - Copilot runs `copilot -p` with only the view, grep and glob tools, shell/write/URL/memory denied, file access limited to the checkout and the run folder (not even the temp folder), the built-in GitHub MCP server off (so it can't act on GitHub), and the PR's `AGENTS.md` / Copilot instructions ignored. The checkout is never marked as a trusted folder, so its hooks and MCP servers don't load.
 - Checkouts are made without symlinks (a committed link can't point at your files), without Git LFS or other filters, and without repository hooks. Checkouts made by older helpers are rebuilt automatically.

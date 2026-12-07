@@ -235,6 +235,29 @@ class ClaudeRun(unittest.TestCase):
         _, cmd, _ = self.run_with("--tools --add-dir --restricted --setting-sources")
         self.assertIn("--restricted", cmd)
 
+    def test_grep_and_glob_are_not_allowed_by_bare_name(self):
+        # a bare "Grep"/"Glob" allow rule would approve a search of any folder
+        _, cmd, _ = self.run_with("--tools --add-dir --setting-sources --settings")
+        i = cmd.index("--allowedTools")
+        allowed = []
+        for c in cmd[i + 1:]:
+            if c.startswith("--"):
+                break
+            allowed.append(c)
+        self.assertTrue(allowed and all(c.startswith("Read(") for c in allowed), allowed)
+        settings = json.loads(cmd[cmd.index("--settings") + 1])
+        self.assertTrue(settings["permissions"]["blockReadsOutsideWorkingDirectories"])
+        self.assertIn("--add-dir", cmd)  # the run folder becomes a working directory, so its diffs stay searchable
+
+    def test_require_restricted_keeps_the_checkout_from_older_claude(self):
+        self.h.CONFIG.write_text(json.dumps({"require_restricted": True}))
+        data, cmd, cwd = self.run_with("--tools --add-dir --setting-sources --settings")
+        self.assertFalse(data["_meta"]["repo"])
+        self.assertNotEqual(Path(cwd).resolve(), self.wt.resolve())
+        data, cmd, cwd = self.run_with("--tools --add-dir --restricted --settings")
+        self.assertTrue(data["_meta"]["repo"])
+        self.assertIn("--restricted", cmd)
+
     def test_model_cannot_become_a_flag(self):
         self.h.claude_flags = lambda c, e: "--setting-sources"
         payload = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": "diff --git a/src/a.js b/src/a.js\n",
@@ -387,6 +410,70 @@ class OtherAgents(unittest.TestCase):
         root = Path("/r")
         self.assertEqual(self.h.describe_command("/bin/zsh -lc 'rg -n \"createOrder\" src'", root), "Searching for “createOrder”")
         self.assertEqual(self.h.describe_command("/bin/zsh -lc 'sed -n 1,80p /r/src/x.js'", root), "Reading src/x.js")
+
+class AdminConfig(unittest.TestCase):
+    """config.json settings an admin sets at install time: agent_lock, self_update, require_restricted."""
+
+    def setUp(self):
+        self.m = load()
+        self.m.which = lambda name, env: "/usr/bin/" + name
+        self.m.agent_version = lambda a, exe, env: "1.0"
+
+    def test_configure_merges_and_validates(self):
+        self.m.CONFIG.write_text(json.dumps({"use_subscription": True, "repos": {"o/r": "/x"}}))
+        self.assertEqual(self.m.configure(["agent_lock=claude", "self-update=off", "require_restricted=yes"]),
+                         {"agent_lock": "claude", "self_update": False, "require_restricted": True})
+        cfg = json.loads(self.m.CONFIG.read_text())
+        self.assertEqual(cfg["repos"], {"o/r": "/x"})  # everything else is kept
+        self.m.configure(["agent_lock=none", "self_update=on", "require_restricted=off"])
+        cfg = json.loads(self.m.CONFIG.read_text())
+        self.assertEqual(sorted(cfg), ["repos", "use_subscription"])  # back to the defaults
+        with self.assertRaises(SystemExit):
+            self.m.configure(["agent=codex"])
+        with self.assertRaises(SystemExit):
+            self.m.configure(["agent_lock=gpt"])
+
+    def test_agent_lock_refuses_other_agents(self):
+        self.m.CONFIG.write_text(json.dumps({"agent_lock": "claude"}))
+        self.assertEqual(self.m.pick_agent({"agent": "claude"}, {})[0], "claude")
+        self.assertEqual(self.m.pick_agent({}, {})[0], "claude")
+        for a in ("codex", "copilot"):
+            with self.assertRaisesRegex(RuntimeError, "locked to Claude Code"):
+                self.m.pick_agent({"agent": a}, {})
+        self.m.CONFIG.write_text(json.dumps({"agent_lock": "something-new"}))
+        with self.assertRaises(RuntimeError):  # an unknown lock value still locks, to Claude Code
+            self.m.pick_agent({"agent": "codex"}, {})
+
+    def test_ping_reports_the_lock_and_hides_locked_out_agents(self):
+        self.m.CONFIG.write_text(json.dumps({"agent_lock": "claude", "self_update": False}))
+        r = self.m.ping()
+        self.assertEqual(r["agents"], {"claude": "1.0", "codex": None, "copilot": None})
+        self.assertEqual((r["lock"], r["selfUpdate"]), ("claude", False))
+        self.m.which = lambda name, env: None if name == "claude" else "/usr/bin/" + name
+        r = self.m.ping()
+        self.assertEqual(r["type"], "status-error")
+        self.assertIn("locked to it", r["error"])
+
+    def test_ping_defaults(self):
+        r = self.m.ping()
+        self.assertEqual((r["lock"], r["selfUpdate"], r["restricted"]), ("", True, False))
+        self.assertEqual(r["agents"]["codex"], "1.0")
+
+    def test_self_update_off_blocks_every_update_call(self):
+        self.m.CONFIG.write_text(json.dumps({"self_update": False}))
+        self.m.fetch_bytes = lambda *a: self.fail("must not contact GitHub")
+        for f in (self.m.update_check, self.m.update_probe, self.m.update_apply):
+            with self.assertRaisesRegex(RuntimeError, "turned off"):
+                f({})
+
+    def test_configure_from_the_command_line(self):
+        import subprocess as sp
+        home = Path(tempfile.mkdtemp())
+        env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / "conf"), LOCALAPPDATA=str(home / "local"))
+        r = sp.run([sys.executable, "-I", HOST, "--configure", "agent_lock=claude", "self_update=false"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"agent_lock": "claude", "self_update": False})
+
 
 class Checkout(unittest.TestCase):
     def test_worktree_without_symlinks_lfs_or_hooks(self):
@@ -920,6 +1007,27 @@ class LinuxInstaller(unittest.TestCase):
         self.assertFalse((home / ".config" / "google-chrome" / "NativeMessagingHosts" / "com.pratlas.claude.json").exists())
         self.assertFalse((home / ".local" / "share" / "pr-atlas").exists())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux only")
+    def test_install_saves_the_admin_settings_and_a_rerun_keeps_them(self):
+        import subprocess as sp
+        home = Path(tempfile.mkdtemp())
+        (home / ".config" / "google-chrome").mkdir(parents=True)
+        shell = home / "login-shell"
+        shell.write_text('#!/bin/sh\necho "__PA_PATH__/usr/bin:/bin"\n')
+        shell.chmod(0o755)
+        env = {"HOME": str(home), "PATH": "/usr/bin:/bin:" + os.path.dirname(sys.executable), "SHELL": str(shell)}
+        here = Path(HOST).parent
+        locked = dict(env, PR_ATLAS_AGENT_LOCK="claude", PR_ATLAS_SELF_UPDATE="off", PR_ATLAS_REQUIRE_RESTRICTED="1")
+        r = sp.run(["bash", str(here / "install-linux.sh")], env=locked, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        conf = home / ".config" / "pr-atlas" / "config.json"
+        want = {"agent_lock": "claude", "self_update": False, "require_restricted": True}
+        self.assertEqual({k: v for k, v in json.loads(conf.read_text()).items() if k in want}, want)
+        self.assertIn("use_subscription", json.loads(conf.read_text()))
+        r = sp.run(["bash", str(here / "install-linux.sh")], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual({k: v for k, v in json.loads(conf.read_text()).items() if k in want}, want)  # a plain re-run lifts nothing
+
 
 class InstallersAgree(unittest.TestCase):
     """The installers for each OS must register the same host name and extension IDs, and put files where the helper looks.
@@ -957,6 +1065,16 @@ class InstallersAgree(unittest.TestCase):
         modals = self.read("src/panel/modals.js")
         for cmd in ("install.sh | zsh", "install.sh | bash", "install.ps1 | iex"):
             self.assertIn(cmd, modals)
+        self.assertIn("refs/tags/$TAG", sh)
+        self.assertIn("refs/tags/$Tag", self.read("install.ps1"))
+
+    def test_installers_pass_the_admin_settings_to_the_helper(self):
+        for rel in ("host/Install-Claude-Helper.command", "host/install-linux.sh", "host/Install-Helper-Windows.ps1"):
+            text = self.read(rel)
+            for var, key in (("PR_ATLAS_AGENT_LOCK", "agent_lock="), ("PR_ATLAS_SELF_UPDATE", "self_update="), ("PR_ATLAS_REQUIRE_RESTRICTED", "require_restricted=")):
+                self.assertIn(var, text, rel)
+                self.assertIn(key, text, rel)
+            self.assertIn("--configure", text, rel)
 
 if __name__ == "__main__":
     unittest.main()

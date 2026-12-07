@@ -37,6 +37,13 @@ exec "$PY" "$APP/pr_atlas_host.py" "\$@"
 WRAP
 chmod 755 "$APP/pr-atlas-host" "$APP/pr_atlas_host.py"
 [[ -f "$APP/config.json" ]] || echo '{ "use_subscription": true, "repos": {} }' > "$APP/config.json"
+# Admin settings, from the one-line installer's environment (see "Optional settings for organizations" in the README).
+# Unset variables leave the current setting alone, so a plain re-run never lifts a lock.
+SET=()
+if [[ -n "${PR_ATLAS_AGENT_LOCK:-}" ]]; then SET+=("agent_lock=$PR_ATLAS_AGENT_LOCK"); fi
+if [[ -n "${PR_ATLAS_SELF_UPDATE:-}" ]]; then SET+=("self_update=$PR_ATLAS_SELF_UPDATE"); fi
+if [[ -n "${PR_ATLAS_REQUIRE_RESTRICTED:-}" ]]; then SET+=("require_restricted=$PR_ATLAS_REQUIRE_RESTRICTED"); fi
+if [[ ${#SET[@]} -gt 0 ]]; then echo "Settings:     $("$PY" "$HERE/pr_atlas_host.py" --configure "${SET[@]}")"; fi
 
 # 3. Register the native-messaging host for every Chromium browser that is installed
 ORIGINS=""; for id in $EXT_IDS; do ORIGINS+="${ORIGINS:+,}\"chrome-extension://$id/\""; done
