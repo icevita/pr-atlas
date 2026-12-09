@@ -312,5 +312,19 @@ var Page = (() => {
     return { comments: [...seen.values()], author: ghAuthor() };
   }
 
-  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm, pathOf, teamComments };
+  // ---------- the PR's latest commit, so an open panel notices new pushes without downloading the diff ----------
+  // GitLab: its API with the user's login. GitHub: the merge box data its PR page polls (headRefOid).
+  async function head(pr) {
+    if (pr.kind === 'gitlab') {
+      const mr = await getJSON(location.origin + '/api/v4/projects/' + encodeURIComponent(pr.project) + '/merge_requests/' + pr.number);
+      return { sha: mr.sha || mr.diff_refs?.head_sha || null };
+    }
+    const r = await fetch('/' + pr.owner + '/' + pr.repo + '/pull/' + pr.number + '/page_data/merge_box',
+      { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json', 'x-requested-with': 'XMLHttpRequest' } });
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    const m = /"headRefOid":"([0-9a-f]{40})"/.exec(await r.text());
+    return { sha: m ? m[1] : null };
+  }
+
+  return { meta, jump, held, moved, viewedGet, viewedSet, watchViewed, warm, pathOf, teamComments, head };
 })();

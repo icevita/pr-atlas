@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PR Atlas",
-  "version": "3.15.0",
+  "version": "3.15.1",
   "description": "Review GitHub and GitLab PRs by their main ideas: your local Claude Code, Codex or Copilot walks you through the code behind each.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwA3SqCiiEbc0wAVPEFqjUZt8dCLsgtQwaIGr56HJSgE7OwB5+C56sPHgbux3DObMoKDCjSAe2tFDNrfdfDZ0XHg349wBgz4TK7uQkRu0MXG1Ur04y3dvEKhUehZp+k1PCA9HEZO98YbnYfnSmvJQBhuIt0HpPAEGKR0kVlKbKwTIOyMeM+ZbpbZQwvWe6AneW3EybBJ5OoWdtY1mUxSOHI2TT3hCT0oujIa+lC5efovvHS5Tb66e8AwaUcrDW0GU/pqsqUxhwbVr0yTR5XqBSyB2xQIo8tLxJy0F9uP+iAY605J1as29T3GR9SvM3vdMesK1WWk5OEYcu3/nklKnAQIDAQAB",

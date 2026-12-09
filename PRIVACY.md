@@ -6,7 +6,8 @@ Short version: **PR Atlas has no server, no account, no analytics and no trackin
 
 | What | Sent to | When |
 |---|---|---|
-| Request for the PR's diff and changed files | **github.com** / patch-diff.githubusercontent.com, or **gitlab.com** / your self-hosted GitLab, with your existing browser login | When you open PR Atlas on a PR or merge request |
+| Request for the PR's diff and changed files | **github.com** / patch-diff.githubusercontent.com, or **gitlab.com** / your self-hosted GitLab, with your existing browser login | When you open PR Atlas on a PR or merge request, and again after the PR gets new commits |
+| The PR's latest commit id (GitHub's own PR page data, or GitLab's merge request API), to notice new commits | **github.com** or your **GitLab**, with your browser login | About once a minute while the panel is visible, and when you reload the PR page |
 | `git clone` / `git fetch` of the repo, and `gh` API calls on GitHub (diff fallback, syncing "Viewed" ticks) | **GitHub** or **GitLab**, with your git / `gh` credentials | When the AI analyzes a PR, or when a tick can't be synced on the page |
 | A PR comment with the review guide | **GitHub**, visible to everyone who can see the PR | Only when you click **Share with team** and confirm |
 | Reading the PR's comments, to find a guide your team posted | **github.com** or your **GitLab**, with your browser login; for public GitHub repos also GitHub's public API (**api.github.com**, no login sent) | When you open PR Atlas on a PR |
