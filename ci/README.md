@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: icevita/pr-atlas/ci@v3.14.0
+      - uses: icevita/pr-atlas/ci@v3.15.0
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
@@ -82,7 +82,7 @@ Outputs: `comment-url`, and `cost-usd` when the CLI reports it (Claude Code does
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/icevita/pr-atlas/v3.14.0/ci/gitlab/pr-atlas.yml
+  - remote: https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/ci/gitlab/pr-atlas.yml
 ```
 
 The job runs on merge request pipelines, next to your tests (it never blocks them), and is allowed to fail. Set `PR_ATLAS_AGENT: codex` with a `CODEX_API_KEY` variable to use Codex instead. Other variables: `PR_ATLAS_MODEL`, `PR_ATLAS_EFFORT`, `PR_ATLAS_MIN_FILES`, `PR_ATLAS_SKIP_DRAFTS`, `PR_ATLAS_UPDATE`.
