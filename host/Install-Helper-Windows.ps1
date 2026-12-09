@@ -97,7 +97,7 @@ foreach ($b in $Browsers.Keys) {
 }
 
 Write-Host ''
-Write-Host "Extension ID: $DevId $StoreId"
+Write-Host "Extension:    $StoreId (Chrome Web Store), $DevId (from GitHub)"
 Write-Host "Python:       $Py"
 function Show($label, $name, $hint) {
   $exe = Find-Cmd $name

@@ -148,7 +148,7 @@ jobs:
   guide:
     runs-on: ubuntu-latest
     steps:
-      - uses: icevita/pr-atlas/ci@v3.14.0
+      - uses: icevita/pr-atlas/ci@v3.15.0
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
