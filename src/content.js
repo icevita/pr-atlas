@@ -148,6 +148,7 @@
       case 'viewed-get': Page.viewedGet(msg.paths || []).then(reply, () => reply(null)); return true;
       case 'viewed-set': Page.viewedSet(msg.items || []).then(reply, () => reply(null)); return true;
       case 'warm': Page.warm(msg.paths || []).then(reply, () => reply(null)); return true;
+      case 'head': if (!pr) { reply({ error: 'no-pr' }); return; } Page.head(pr).then(reply, e => reply({ error: e.message || String(e), status: e.status || 0 })); return true;
       case 'team-comments': if (!pr) { reply({ error: 'no-pr' }); return; } Page.teamComments(pr).then(reply, e => reply({ error: e.message || String(e), status: e.status || 0 })); return true;
       case 'command':
         if (msg.name === 'expand') { openWide(msg.tabId).then(reply); return true; }

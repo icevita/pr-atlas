@@ -1,9 +1,10 @@
 // PR Atlas panel entry point (panel.html): builds the page, loads the PR (diff download, analysis in a worker),
 // keyboard shortcuts, messages from the page script, boot.
-import { S, TAB, WIDE, isReviewed, item, site, ui } from './state.js';
-import { closeModal, h, logo, modalOpen, svgIcon } from './dom.js';
+import { S, TAB, WIDE, atlasJob, isIdeasAtlas, isReviewed, item, site, ui } from './state.js';
+import { closeModal, h, logo, modalOpen, svgIcon, toast } from './dom.js';
 import { flushSaves, keepDiff, loadCache, takeHandoff, touchPR } from './store.js';
-import { currentPR, tabMeta, watchTab } from './tab.js';
+import { currentPR, tabHead, tabMeta, watchTab } from './tab.js';
+import { checkCommits, setHead, watchCommits } from './fresh.js';
 import { onPageViewed, syncViewed } from './viewed.js';
 import { checkClaude, helperOk, hostCall, maybeAutoRun, recheckTeam, runAtlas, tickJobTimes } from './claude.js';
 import { askViewing, collapse, continueReview, expandFull, followPage, nextIdea, openInDiff, reviewAndNext, select, setMode, showOverview, sideOf, step, stepBy } from './nav.js';
@@ -65,6 +66,7 @@ export async function load(force = false) {
   renderAll();
   clearTimeout(ui.retryTimer);
   const slow = setTimeout(() => { if (S.loading && S.pr === pr) { S.loadNote = site() + ' is slow to produce the diff. Still trying…'; renderAll(); } }, 3500);
+  const headP = TAB ? tabHead() : Promise.resolve(null); // asked before the diff: a push in between is caught next time
   try {
     const got = await fetchDiffResilient(pr);
     clearTimeout(slow); S.loadNote = '';
@@ -74,7 +76,8 @@ export async function load(force = false) {
     if (S.pr !== pr) return; // the user moved to another PR while we waited
     const { model, digest } = await analyzeOffThread(diff);
     if (S.pr !== pr) return;
-    S.diff = diff; S.partial = new Set(got.partial || []); S.diffVia = got.via || 'web';
+    S.diff = diff; S.partial = new Set(got.partial || []); S.diffVia = got.via || 'web'; S.diffAt = Date.now();
+    setHead(await headP);
     S.meta = { ...meta, key: pr.key };
     S.model = model; S.digest = digest;
     S.fps = Object.fromEntries(model.files.map(f => [f.path, f.fp]));
@@ -92,6 +95,32 @@ export async function load(force = false) {
     S.loading = false; S.error = e.message || String(e); S.errorRetry = !!e.retry; renderAll();
     if (e.retry) ui.retryTimer = setTimeout(() => { if (S.pr === pr && S.error && document.visibilityState === 'visible') load(true); }, 20000);
   }
+}
+// The PR got new commits while the panel was open (fresh.js): load the new diff without losing your place.
+// Returns true when the diff changed, false when it is the same, null when it could not be loaded.
+export async function refresh() {
+  const pr = S.pr, old = S.model; if (!pr || !old || S.loading) return null;
+  let diff;
+  try { diff = await GitHub.fetchDiff(pr); } catch { return null; }
+  if (S.pr !== pr || S.model !== old) return null;
+  S.diffAt = Date.now();
+  if (diff === S.diff) return false;
+  let res; try { res = await analyzeOffThread(diff); } catch { return null; }
+  if (S.pr !== pr || S.model !== old || atlasJob()) return null;
+  const fps = Object.fromEntries(res.model.files.map(f => [f.path, f.fp])), was = S.fps || {};
+  if (Object.keys(fps).length === Object.keys(was).length && Object.keys(fps).every(p => was[p] === fps[p])) return false;
+  await flushSaves(); // review ticks are re-read for the new version
+  if (S.pr !== pr || S.model !== old) return null;
+  S.diff = diff; S.partial = new Set(); S.diffVia = 'web';
+  S.model = res.model; S.digest = res.digest; S.fps = fps;
+  const hadGuide = isIdeasAtlas(S.atlas);
+  await loadCache();
+  if (S.pr !== pr || S.model !== res.model) return null;
+  keepDiff(); rebuild(); renderAll();
+  if (S.stale) toast('This PR got new commits. Changed files are marked; Update refreshes the guide for them.', 7000);
+  else toast(hadGuide ? 'This PR got new commits' : 'This PR got new commits. The map now shows them.', 5000);
+  recheckTeam(); // a team guide (CI) may follow the push
+  return true;
 }
 // GitHub's .diff page can fail (5xx) on busy moments or slow diffs: the background retries both addresses,
 // then the helper fetches it through the GitHub API with gh (no size or timeout limits of the web page).
@@ -173,7 +202,7 @@ function onUrl() {
   if (!S.pr || S.pr.key !== pr.key) {
     S.model = null; S.view = null; S.pr = pr; S.error = null; ui._fitted = false;
     load(true);
-  }
+  } else checkCommits('page'); // the same PR reloaded or changed tab: maybe after a push
 }
 function onMessage(msg, sender, reply) {
   const fromTab = sender.tab?.id === TAB;
@@ -197,6 +226,7 @@ function boot() {
   checkClaude().then(() => checkForUpdate());
   afterUpdate();
   setInterval(tickJobTimes, 1000);
+  watchCommits();
   if (WIDE) { window.parent.postMessage({ pa: 'wide-ready' }, '*'); return; }
   if (!TAB) return;
   chrome.runtime.connect({ name: 'panel:' + TAB }); // the background disables the panel for this tab once it closes
@@ -206,6 +236,7 @@ function boot() {
     askViewing();
     if (S.model && Date.now() - (S.viewedSyncAt || 0) > 30000) syncViewed();
     recheckTeam();
+    checkCommits('shown');
   });
 }
 
