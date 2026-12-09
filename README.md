@@ -47,7 +47,7 @@ PR Atlas reads the PR first and answers three questions:
 | | |
 |---|---|
 | <img src="docs/img/panel-overview.png" width="300" alt="The plan: summary, risks, main ideas, skim groups"> | **The plan in one screen.** What the PR does, the one or two risks worth watching, how many files to read closely and how many to skim. One button (or `Space`) starts or continues. |
-| <img src="docs/img/panel-idea.png" width="300" alt="One idea with its files in flow order"> | **One idea at a time.** Each file says what it does for this idea, what to check (copy it as a review comment), and which lines matter. Click a spot and GitHub's diff jumps there. |
+| <img src="docs/img/panel-idea.png" width="300" alt="One idea with its files in flow order"> | **One idea at a time.** Each file says what it does for this idea, what to check (copy it as a review comment), and which lines matter. Click a spot and GitHub's diff jumps there. Each file also shows who calls it and what it calls, so you can follow the code from one step to the next. |
 | <img src="docs/img/panel-follow.png" width="300" alt="The panel follows the GitHub page"> | **It follows GitHub.** Scroll the diff and the panel keeps up. Ticking a file in PR Atlas ticks GitHub's own "Viewed" checkbox, and the other way round. |
 
 <p align="center">

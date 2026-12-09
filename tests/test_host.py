@@ -71,6 +71,19 @@ class Validate(unittest.TestCase):
         d = self.h.validate("atlas", a, {"files": FILES, "groups": GROUPS})
         self.assertEqual(d["ideas"][0]["files"][0]["gist"], "")
 
+    def test_before_after_kept_only_as_a_pair(self):
+        a = atlas()
+        a["ideas"][0]["before"] = "DELETE on an unknown id answered 500"
+        a["ideas"][0]["after"] = "answers 404"
+        d = self.h.validate("atlas", a, {"files": FILES, "groups": GROUPS})
+        self.assertEqual((d["ideas"][0]["before"], d["ideas"][0]["after"]), ("DELETE on an unknown id answered 500", "answers 404"))
+        a["ideas"][0]["after"] = ""
+        d = self.h.validate("atlas", a, {"files": FILES, "groups": GROUPS})
+        self.assertNotIn("before", d["ideas"][0])
+        a["ideas"][0]["after"] = {"not": "text"}
+        d = self.h.validate("atlas", a, {"files": FILES, "groups": GROUPS})
+        self.assertNotIn("after", d["ideas"][0])
+
     def test_bad_shapes_do_not_crash(self):
         a = atlas()
         a["ideas"].append("not a dict")

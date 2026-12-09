@@ -290,7 +290,7 @@ function overview() {
     const cur = WIDE && ui.shown === ch.id;
     return h('button', { class: 'pa-ic' + (complete ? ' done' : '') + (done && !complete ? ' started' : '') + (cur ? ' cur' : ''), style: '--ic:' + ideaColor(ch), onclick: () => openIdea(ch) },
       h('span', { class: 'pa-ic-n', title: 'Idea ' + (i + 1) + (complete ? ' · reviewed' : '') }, String(i + 1), complete ? h('i', { class: 'pa-ic-ok' }, '✓') : ''),
-      h('span', { class: 'pa-ic-body' }, h('b', {}, ch.title), ch.what ? h('span', { class: 'pa-ic-what' }, ...rich(ch.what, false)) : ''),
+      h('span', { class: 'pa-ic-body' }, h('b', {}, ch.title), ch.what ? h('span', { class: 'pa-ic-what' }, ...rich(ch.what, false)) : '', buildsOn(ch)),
       h('span', { class: 'pa-ic-side' }, h('span', { class: 'pa-ic-c' }, done + '/' + all),
         ch.members.some(id => isNewer(S.view.nodes.get(id))) ? h('span', { class: 'pa-newer', title: 'Has files changed by newer commits' }, 'changed') : '',
         risks ? h('span', { class: 'pa-ic-risk', title: risks + ' risk' + (risks === 1 ? '' : 's') + ' flagged by ' + aiName() }, '⚠ ' + risks) : ''));
@@ -330,6 +330,10 @@ function ideaView(ch) {
     h('button', { class: 'pa-icon', disabled: i <= 0, title: 'Previous idea (P)', onclick: () => nextIdea(-1) }, svgIcon('up')),
     h('button', { class: 'pa-icon', disabled: v.chapters.indexOf(ch) >= v.chapters.length - 1, title: 'Next idea (N)', onclick: () => nextIdea(1) }, svgIcon('down'))]),
     [ideaChip(ch, 'lg'), h('span', {}, ch.title)], ch.what, ideaColor(ch)));
+  if (ch.before && ch.after) box.append(h('div', { class: 'pa-ba' },
+    h('span', { class: 'pa-ba-k' }, 'Before'), h('span', { class: 'pa-ba-v' }, ...rich(ch.before, false)),
+    h('span', { class: 'pa-ba-k after' }, 'After'), h('span', { class: 'pa-ba-v' }, ...rich(ch.after, false))));
+  const bo = buildsOn(ch, true); if (bo) box.append(h('p', { class: 'pa-iv-bo' }, bo));
   // the side panel shows one sentence; why and the bullet points wait behind a link (full screen shows them all)
   const why = ch.why && !/^unclear/i.test(ch.why) ? h('p', { class: 'pa-iv-why' }, h('b', {}, 'Why: '), ...rich(ch.why)) : '';
   const pts = ch.points && ch.points.length ? h('ul', { class: 'pa-points' }, ...ch.points.map(t => h('li', {}, ...rich(t)))) : '';
@@ -347,14 +351,24 @@ function ideaView(ch) {
     const ol = h('ol', { class: 'pa-steps2' });
     main.forEach((id, k) => {
       ol.append(stepEl(id, k));
-      const nx = main[k + 1]; if (!nx || !WIDE) return;
+      const nx = main[k + 1]; if (!nx) return;
       const e = v.edges.find(e => e.from === id && e.to === nx && e.kind !== 'tests') || v.edges.find(e => e.from === nx && e.to === id && e.kind !== 'tests');
+      if (!e && !WIDE) return;
       ol.append(h('li', { class: 'pa-flow-link', title: e?.why || '' }, e ? h('span', {}, (e.from === id ? 'calls ' : 'called by ') + (e.short && !/^(calls|uses|imports|renders)$/.test(e.short) ? e.short : '')) : ''));
     });
     box.append(ol);
   }
   if (also.length) box.append(h('div', { class: 'pa-label' }, main.length ? 'Tests & small edits' : 'Files'), h('div', { class: 'pa-also-list' }, ...also.map(alsoRow)));
   return box;
+}
+// "Builds on idea 1: uses `createOrder`": which other ideas this one's code calls into, so you know what to read first
+function buildsOn(ch, link) {
+  const v = S.view, deps = (ch.buildsOn || []).map(d => ({ ...d, ch: v.chapters.find(c => c.id === d.id) })).filter(d => d.ch);
+  if (!deps.length) return '';
+  const syms = deps.flatMap(d => d.symbols).slice(0, 2);
+  const chips = deps.map(d => link ? h('button', { class: 'pa-bo-go', title: 'Open idea ' + (ideaIndex(d.ch) + 1) + ': ' + d.ch.title, onclick: e => { e.stopPropagation(); openIdea(d.ch); } }, ideaChip(d.ch, 'sm')) : ideaChip(d.ch, 'sm'));
+  return h('span', { class: 'pa-bo', title: deps.map(d => 'Idea ' + (ideaIndex(d.ch) + 1) + ': ' + d.ch.title).join('\n') },
+    deps.length > 1 ? 'Builds on ideas' : 'Builds on idea', ...chips, syms.length ? h('span', {}, '· uses ', ...syms.flatMap((x, i) => [i ? ', ' : '', h('code', {}, Guide.symbolLabel(x))])) : '');
 }
 // one line per file (name and a short role); only the current file opens up with its check, risks and lines
 function stepEl(id, k) {
@@ -391,8 +405,28 @@ function stepEl(id, k) {
           const btn = h('button', { class: 'pa-spot2', title: (sp.note ? sp.note.replace(/\*\*|`/g, '') + '\n' : '') + (WIDE ? 'Open these lines in ' + site() : 'Show these lines in the PR') + (j < 9 ? ' (' + (j + 1) + ')' : ''), onclick: e => { e.stopPropagation(); setCurrent(id); openInDiff(id, sideOf(n) + sp.line, sp.end); } },
             h('span', { class: 'pa-ln' }, spotLabel(sp)), h('span', { class: 'pa-spot-note' }, ...rich(sp.note || 'Changed lines', false)), WIDE ? h('span', { class: 'pa-spot-go' }, 'Open in ' + site(), svgIcon('ext')) : '');
           return WIDE ? h('div', { class: 'pa-spotw' }, btn, snippet(n, sp)) : btn;
-        })) : '')));
+        })) : '',
+        flowBlock(n))));
   return li;
+}
+// how this file connects to the other steps: who calls it, and what it calls, each a jump to the exact line
+function goLine(n, line) { if (WIDE || !line) { setCurrent(n.id); if (!WIDE) openInDiff(n.id); } else jumpLines(n, line, line); }
+function stepRef(id) {
+  const v = S.view, it = item(id), ch = v.chapterOf.get(id) || (it?.groupId && v.chapterOf.get(it.groupId));
+  const here = ch && ch.id === ui.shown;
+  return [ch && ch.idea && !here ? ideaChip(ch, 'sm') : '', h('span', { class: 'pa-fl-f' }, it?.label || it?.name || '')];
+}
+function flowBlock(n) {
+  const v = S.view; if (!v || n.group) return '';
+  const f = Guide.flowOf(v, n.id); if (!f.into.length && !f.out.length) return '';
+  const row = (cls, title, onclick, ...kids) => h('button', { class: 'pa-fl ' + cls, title, onclick: e => { e.stopPropagation(); onclick(); } }, ...kids);
+  return h('div', { class: 'pa-calls' },
+    ...f.into.map(x => { const src = v.nodes.get(x.id); return row('in', 'Show the call in ' + src.path + (x.line ? ':' + x.line : ''), () => goLine(src, x.line),
+      h('span', { class: 'pa-fl-k' }, '←'), 'Called from ', ...stepRef(x.id), x.line ? h('span', { class: 'pa-ln' }, 'L' + x.line) : ''); }),
+    ...f.out.map(x => { const dst = v.nodes.get(x.id); return h('div', { class: 'pa-fl out' },
+      x.line ? row('ln', 'Show the call in this file', () => goLine(n, x.line), h('span', { class: 'pa-ln' }, 'L' + x.line)) : h('span', { class: 'pa-fl-k' }, '→'),
+      h('span', { class: 'pa-fl-t' }, x.line ? 'calls ' : '', x.label ? h('code', {}, x.label) : ''),
+      row('to', 'Go to ' + dst.path + (x.to ? ':' + x.to : ''), () => goLine(dst, x.to), '→ ', ...stepRef(x.id))); }));
 }
 // the changed lines of one spot, rendered like a small diff with syntax colors (full-screen view)
 function snippet(n, sp, pad = 3) {

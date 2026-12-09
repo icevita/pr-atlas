@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "3.15.2"
+VERSION = "3.16.0"
 PROMPT_VERSION = 2  # the panel offers a re-run for results made with an older prompt
 HOME = Path.home()
 WINDOWS = os.name == "nt"
@@ -398,6 +398,8 @@ ATLAS_SCHEMA = """{
       "what": "ONE sentence, max 20 words: the change in behaviour or design. Details go in points.",
       "points": [ "2-4 bullets, max 12 words each: concrete changes the reviewer will see in the code" ],
       "why": "max 16 words: the problem it solves (say 'unclear' if the PR does not say)",
+      "before": "max 12 words: the observable behaviour before this PR (omit when behaviour does not change)",
+      "after": "max 12 words: the observable behaviour after this PR (omit together with before)",
       "core": true,
       "files": [ {
           "path": "repo-relative path of a changed file that carries this idea",
@@ -425,9 +427,10 @@ ATLAS_RULES = """1. Find the MAIN IDEAS: the distinct reasons this PR changes co
 8. "risks": 0-5 for the whole PR, at most 2 per file. A risk is a plausible defect with a trigger (an input, a timing, a state), not a description of the design and not a missing test (that is a check). "high" only for data loss, security, money or a broken user path. Do not repeat a check as a risk. No risk is better than a weak one.
 9. "spots": the 1-3 blocks in that file the reviewer must actually look at, as line ranges in the NEW version of the file, inside changed hunks (old line numbers for a deleted file). Pick the lines that carry the idea, not imports or boilerplate.
 10. Up to 12 edges between files you list in ideas (caller -> callee, writer -> store), only the ones that explain the flow.
-11. Wrap code identifiers in backticks. You may put the single most important phrase of the summary or of a "what" in **bold**.
-12. Large PRs: read the description and the file list first, then the diffs of the 10-20 most significant files (new files, entry points, the biggest logic changes); confirm mechanical groups by sampling, not by reading every file.
-13. Same PR should always yield the same structure, so ground every idea in the code, not in guesses.
+11. "before"/"after": what a user or caller could observe, not the code (e.g. "DELETE on an unknown id answered 500" / "answers 404"). For something new, "before" says what was not possible. Leave both out for refactors, tests, docs and other changes with no visible effect.
+12. Wrap code identifiers in backticks. You may put the single most important phrase of the summary or of a "what" in **bold**.
+13. Large PRs: read the description and the file list first, then the diffs of the 10-20 most significant files (new files, entry points, the biggest logic changes); confirm mechanical groups by sampling, not by reading every file.
+14. Same PR should always yield the same structure, so ground every idea in the code, not in guesses.
 """
 
 FLOW_SCHEMA = """{
@@ -587,7 +590,7 @@ Reference code as path:line (e.g. src/orders/service.ts:42) so the reviewer can 
 # Models overshoot word limits, and long notes are what makes a side panel hard to read.
 # After the main run, any note well over its budget is shortened by a quick, tool-less call
 # to a small model. Facts, identifiers and path:line references are kept.
-LIMITS = {"summary": 45, "gist": 7, "what": 22, "point": 14, "why": 18, "file": 18, "check": 20, "spot": 12, "also": 14, "risk": 25, "skim": 20}
+LIMITS = {"summary": 45, "gist": 7, "what": 22, "before": 14, "after": 14, "point": 14, "why": 18, "file": 18, "check": 20, "spot": 12, "also": 14, "risk": 25, "skim": 20}
 
 
 def long_notes(data, slack=1.3):
@@ -602,6 +605,8 @@ def long_notes(data, slack=1.3):
     for i, idea in enumerate(data.get("ideas") or []):
         add("i%d.w" % i, idea, "what", LIMITS["what"])
         add("i%d.y" % i, idea, "why", LIMITS["why"])
+        add("i%d.bf" % i, idea, "before", LIMITS["before"])
+        add("i%d.af" % i, idea, "after", LIMITS["after"])
         pts = idea.get("points") or []
         for j in range(len(pts)):
             if isinstance(pts[j], str) and len(pts[j].split()) > LIMITS["point"] * slack:
@@ -1051,7 +1056,9 @@ def validate(kind, data, payload=None):
             data.pop("_meta")
         if isinstance(data["ideas"], list):
             data["ideas"] = [{"id": txt(i.get("id"), 40), "title": txt(i.get("title"), 300), "what": txt(i.get("what"), 600),
-                              "points": i.get("points"), "why": txt(i.get("why"), 400), "core": i.get("core") is not False,
+                              "points": i.get("points"), "why": txt(i.get("why"), 400),
+                              **({"before": txt(i.get("before"), 300), "after": txt(i.get("after"), 300)} if txt(i.get("before"), 300).strip() and txt(i.get("after"), 300).strip() else {}),
+                              "core": i.get("core") is not False,
                               "files": [{"path": f.get("path"), "role": txt(f.get("role"), 40), "gist": txt(f.get("gist"), 80), "summary": txt(f.get("summary"), 400),
                                          "check": txt(f.get("check"), 400), "spots": f.get("spots") if isinstance(f.get("spots"), list) else [],
                                          **({"line": f["line"]} if isinstance(f.get("line"), int) else {})}

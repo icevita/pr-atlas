@@ -66,3 +66,42 @@ test('labels: files that share a name get the folder that tells them apart', () 
   const v = Guide.build(model, null);
   assert.equal(v.byPath.get('src/api.ts').label, 'api.ts');
 });
+
+// three files in a chain: route -> service -> repo, plus a second idea that uses the service
+const flowDiff = added('src/route.ts', ["import { createOrder } from './service';", 'export const post = (b) => {', '  return createOrder(b);', '};']) +
+  added('src/service.ts', ["import { OrderRepo } from './repo';", 'const repo = new OrderRepo();', '', 'export function createOrder(body) {', '  return repo.save(body);', '}']) +
+  added('src/repo.ts', ['export class OrderRepo {', '  save(o) {', '    return o;', '  }', '}']) +
+  added('src/receipt.ts', ["import { createOrder } from './service';", 'export function sendReceipt(b) {', '  const o = createOrder(b);', '  return o;', '}']);
+const flowModel = A.analyze({ diff: flowDiff });
+const flowAtlas = {
+  ideas: [
+    { id: 'orders', title: 'Create orders', files: [{ path: 'src/route.ts' }, { path: 'src/service.ts' }, { path: 'src/repo.ts' }], before: 'POST answered 501', after: 'creates the order' },
+    { id: 'receipt', title: 'Email a receipt', files: [{ path: 'src/receipt.ts' }], before: 'only before' }
+  ], skim: [], risks: [], edges: [{ from: 'src/route.ts', to: 'src/service.ts', label: 'createOrder()', why: 'hands over the body' }]
+};
+
+test('flow: each step knows who calls it and what it calls, with the lines on both ends', () => {
+  const v = Guide.build(flowModel, flowAtlas);
+  const id = p => v.byPath.get(p).id;
+  const svc = Guide.flowOf(v, id('src/service.ts'));
+  const from = svc.into.find(x => x.id === id('src/route.ts'));
+  assert.ok(from, 'service is called from the route');
+  assert.equal(from.line, 3, 'the call is on line 3 of the route (kept although the AI also named this edge)');
+  const call = svc.out.find(x => x.id === id('src/repo.ts'));
+  assert.ok(call, 'service calls the repo');
+  assert.equal(call.line, 5);
+  assert.match(call.label, /save/);
+  assert.equal(call.to, 2, 'lands on the definition of save in repo.ts');
+  const route = Guide.flowOf(v, id('src/route.ts'));
+  assert.equal(route.out[0].to, 4, 'createOrder is defined on line 4 of service.ts');
+});
+
+test('flow: ideas that call into another idea say they build on it; before/after only as a pair', () => {
+  const v = Guide.build(flowModel, flowAtlas);
+  const [orders, receipt] = v.ideas;
+  assert.deepEqual(receipt.buildsOn.map(d => d.id), ['orders']);
+  assert.ok(receipt.buildsOn[0].symbols.includes('createOrder'));
+  assert.deepEqual(orders.buildsOn, []);
+  assert.equal(orders.before, 'POST answered 501');
+  assert.equal(receipt.before, '', 'no after, so no before either');
+});
