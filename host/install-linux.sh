@@ -77,7 +77,7 @@ for SANDBOXED in "$HOME/snap/chromium" "$HOME/.var/app/com.google.Chrome" "$HOME
 done
 
 echo
-echo "Extension ID: $DEV_ID $STORE_ID"
+echo "Extension:    $STORE_ID (Chrome Web Store), $DEV_ID (from GitHub)"
 echo "Python:       $PY"
 ver() { "$1" --version 2>/dev/null | head -1; }
 if [ -n "$CLAUDE" ]; then echo "Claude Code:  $CLAUDE ($(ver "$CLAUDE"))"; else echo "Claude Code:  not found"; fi

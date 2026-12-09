@@ -22,7 +22,9 @@ const INSTALL_CMD = INSTALL[OS].cmd;
 export const installWhere = INSTALL[OS].where;
 export const installDir = INSTALL[OS].dir;
 export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command-line tool; desktop apps alone don\'t add it.');
-export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
+// break the long URL only after a slash or before the pipe, never mid-word ("githubuserco / m")
+const cmdParts = () => INSTALL_CMD.split(/(?<=\/)|(?= \| )/).flatMap((t, i) => i ? [h('wbr'), t] : [t]);
+export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, ...cmdParts()), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
 // Ask Claude about a file: a modal, so the flow underneath never moves
 export function openAsk(n) {
   ui.askFor = n.path;

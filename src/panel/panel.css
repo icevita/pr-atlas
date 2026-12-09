@@ -219,7 +219,7 @@ kbd { font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: va
 .pa-setup ol { padding-left: 18px; margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
 .pa-setup code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg3); padding: 1px 5px; border-radius: 5px; }
 .pa-cmd { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 8px 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 9px; }
-.pa-cmd code { background: none; padding: 0; flex: 1; word-break: break-all; }
+.pa-cmd code { background: none; padding: 0; flex: 1; word-break: normal; overflow-wrap: anywhere; }
 .pa-setup-foot { display: flex; gap: 8px; margin-top: 14px; }
 
 /* ---------- side panel layout ---------- */
@@ -768,3 +768,20 @@ code, .pa-ref { font: 0.92em/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
 /* self-hosted GitLab servers in Settings */
 .pa-gl-add { display: flex; gap: 6px; } .pa-gl-add .pa-input { flex: 1; }
 .pa-gl-row { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; font-size: 12.5px; }
+
+/* quick outline (no AI): the static reading order shown before an AI is connected */
+.pa-ol-flow { align-self: stretch; margin-top: 2px; }
+.pa-ol-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.pa-ol-title .pa-inum { --ic: var(--idea); }
+.pa-ol-files { list-style: none; margin: 0; padding: 0 0 0 20px; }
+.pa-ol-files li { margin: 0; padding: 0; min-width: 0; }
+.pa-ol-file { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; min-width: 0; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: 500 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; cursor: pointer; }
+.pa-ol-file:hover { background: var(--bg2); }
+.pa-ol-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-ol-n { flex: none; font-size: 11px; }
+.pa-ol-n .add { color: var(--add); } .pa-ol-n .del { color: var(--del); }
+.pa-ol-more { margin: 2px 0 0 26px; font-size: 12px; }
+.pa-ol-skim { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12px; color: var(--mute); }
+.pa-setup-row { align-self: stretch; display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.pa-setup-row .pa-btn { flex: none; }
+.pa-setup-row .pa-sub { flex: 1; min-width: 0; margin: 0; font-size: 12px; }

@@ -35,7 +35,9 @@ function fileProgress() {
   const tier = ids => ({ done: ids.filter(id => isReviewed(item(id))).length, total: ids.length });
   const read = tier(v.ideas.flatMap(c => c.members.slice(0, c.main))), glance = tier(v.ideas.flatMap(c => c.members.slice(c.main))), skim = tier([...v.groups.keys()]);
   const units = read.total + glance.total + skim.total, unitsDone = read.done + glance.done + skim.done;
-  return { done, total: v.files, read, glance, skim, frac: units ? unitsDone / units : 0 };
+  // the progress bar counts a skim group as one step, but the label counts files, like the plan line above it
+  const skimFiles = tier([...v.groups.values()].flatMap(g => g.members));
+  return { done, total: v.files, read, glance, skim: skimFiles, frac: units ? unitsDone / units : 0 };
 }
 function tierLine(pr) {
   const bits = [['Read', pr.read], ['Glance', pr.glance], ['Skim', pr.skim]].filter(([, t]) => t.total)
@@ -110,7 +112,7 @@ function errorBox(title, msg, btn, fn, retrying = false) {
   const cmd = /gh auth login|not logged in/i.test(msg) ? 'gh auth login' : /brew install gh|install `?gh`?/i.test(msg) ? (OS === 'windows' ? 'winget install GitHub.cli' : OS === 'mac' ? 'brew install gh' : '') : '';
   const copy = cmd ? h('button', { class: 'pa-cmd', title: 'Copy', onclick: e => { navigator.clipboard?.writeText(cmd); e.currentTarget.classList.add('ok'); } }, h('code', {}, cmd), h('span', {}, 'Copy')) : '';
   return h('div', { class: 'pa-card err', role: 'alert' }, h('h3', {}, title),
-    h('p', {}, first),
+    h('p', {}, ...rich(first, false)),
     retrying ? h('p', { class: 'pa-retry' }, h('span', { class: 'pa-spin' }), 'Trying again automatically in 20 seconds.') : '',
     cmd ? h('div', { class: 'pa-err-fix' }, h('span', { class: 'pa-sub' }, 'To fix it for good, run this in a terminal:'), copy) : '',
     h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn', onclick: fn }, btn)),
@@ -145,8 +147,34 @@ function preAnalysis() {
     h('p', { class: 'pa-sub' }, expectLine(true)),
     h('button', { class: 'pa-btn primary', onclick: () => runAtlas() }, svgIcon('spark'), 'Analyze this PR', kbd('C'))));
   const groups = S.model.groups || [], mech = groups.reduce((a, g) => a + g.paths.length, 0);
-  if (mech && (job || S.claude.status === 'ok')) box.append(h('p', { class: 'pa-pre-note' }, mech + ' of ' + S.model.stats.files + ' files look mechanical (' + groups.map(g => g.title.replace(/ \(\d+ files\)$/, '').toLowerCase()).join('; ') + '). They will go to Skim.'));
+  if (mech && (job || S.claude.status === 'ok') && !S.atlasError) box.append(h('p', { class: 'pa-pre-note' }, mech + ' of ' + S.model.stats.files + ' files look mechanical (' + groupKinds(groups) + '). They will go to Skim.'));
+  // no AI answer yet and none coming: show the quick outline (no AI) the docs promise, so the PR is never a blank page
+  if (!job && !S.sharedOld && S.claude.status !== 'checking' && S.claude.status !== 'unknown' && (S.claude.status !== 'ok' || S.atlasError)) box.append(quickOutline());
   return box;
+}
+// "same edit in 4 files; same edit in 4 files" reads like a bug: count repeats instead
+function groupKinds(groups) {
+  const seen = new Map();
+  for (const g of groups) { const k = g.title.replace(/ \(\d+ files\)$/, '').toLowerCase(); seen.set(k, (seen.get(k) || 0) + 1); }
+  return [...seen].map(([k, n]) => n > 1 ? k + ' (×' + n + ')' : k).join('; ');
+}
+// The static analysis (imports, calls, repeated edits) as a reading order: works without the helper or an AI.
+const OUTLINE_FILES = 6;
+function quickOutline() {
+  const v = S.view, flows = v.ideas, skim = [...v.groups.values()];
+  const fileBtn = id => { const n = v.nodes.get(id); return h('li', {}, h('button', { class: 'pa-ol-file', title: n.path + ' · show it in ' + site(), onclick: () => openInDiff(id) },
+    h('span', { class: 'pa-ol-name' }, n.label || n.name), h('span', { class: 'pa-ol-n' }, h('span', { class: 'add' }, '+' + n.add), ' ', h('span', { class: 'del' }, '−' + n.del)))); };
+  const flow = (ch, i) => {
+    const more = ch.members.length - OUTLINE_FILES, list = h('ol', { class: 'pa-ol-files' }, ...ch.members.slice(0, OUTLINE_FILES).map(fileBtn));
+    const moreBtn = more > 0 ? h('button', { class: 'pa-link-btn pa-ol-more', onclick: e => { list.append(...ch.members.slice(OUTLINE_FILES).map(fileBtn)); e.currentTarget.remove(); } }, more + ' more') : '';
+    return h('div', { class: 'pa-ol-flow' }, h('div', { class: 'pa-ol-title' }, h('span', { class: 'pa-inum sm' }, String(i + 1)), h('span', {}, ch.title.replace(/^Flow: /, ''))), list, moreBtn);
+  };
+  const skimFiles = skim.reduce((a, g) => a + g.members.length, 0);
+  return h('div', { class: 'pa-card pa-outline' },
+    h('h3', {}, 'Quick outline'),
+    h('p', { class: 'pa-sub' }, 'Made in your browser from imports and calls, no AI. Files are in the order the code runs; click one to open it in ' + site() + '. ' + aiName() + ' turns this into main ideas with notes and code spots.'),
+    ...flows.map(flow),
+    skimFiles ? h('p', { class: 'pa-ol-skim' }, h('span', { class: 'pa-inum sm skim' }, 'S'), 'Skim last: ' + skimFiles + ' file' + (skimFiles === 1 ? '' : 's') + ' (' + groupKinds(skim) + ')') : '');
 }
 function expectLine(withCost) {
   const e = estimate();
@@ -159,7 +187,8 @@ function setupCard() {
     h('ol', { class: 'pa-steps-ol' },
       claudeStep(),
       h('li', {}, installWhere, installCmd())),
-    h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'),
+    h('div', { class: 'pa-setup-row' }, h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'),
+      h('span', { class: 'pa-sub' }, 'or just wait: PR Atlas notices the helper on its own.')),
     h('p', { class: 'pa-sub pa-teams-note' }, 'No AI of your own? With ', h('a', { href: TEAMS_URL, target: '_blank', rel: 'noopener', class: 'pa-ref' }, TEAMS),
       ' your repository’s CI makes the guide for every PR, and it opens here with no setup.'));
 }

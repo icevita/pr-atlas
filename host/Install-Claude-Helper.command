@@ -61,7 +61,7 @@ done
 [[ $registered == 1 ]] || echo "! No Chromium browser profile folder found. Open Chrome once, then re-run."
 
 echo
-echo "Extension ID: ${EXT_IDS[*]}"
+echo "Extension:    ${STORE_ID:+$STORE_ID (Chrome Web Store), }$DEV_ID (from GitHub)"
 echo "Python:       $PY"
 if [[ -n "$CLAUDE" ]]; then echo "Claude Code:  $CLAUDE ($("$CLAUDE" --version 2>/dev/null | head -1))"; else echo "Claude Code:  not found"; fi
 if [[ -n "$CODEX" ]]; then echo "Codex:        $CODEX ($("$CODEX" --version 2>/dev/null | head -1))"; else echo "Codex:        not found"; fi

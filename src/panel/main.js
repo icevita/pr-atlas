@@ -1,6 +1,6 @@
 // PR Atlas panel entry point (panel.html): builds the page, loads the PR (diff download, analysis in a worker),
 // keyboard shortcuts, messages from the page script, boot.
-import { S, TAB, WIDE, atlasJob, isIdeasAtlas, isReviewed, item, site, ui } from './state.js';
+import { S, TAB, WIDE, aiFull, atlasJob, isIdeasAtlas, isReviewed, item, site, ui } from './state.js';
 import { closeModal, h, logo, modalOpen, svgIcon, toast } from './dom.js';
 import { flushSaves, keepDiff, loadCache, takeHandoff, touchPR } from './store.js';
 import { currentPR, tabHead, tabMeta, watchTab } from './tab.js';
@@ -8,7 +8,7 @@ import { checkCommits, setHead, watchCommits } from './fresh.js';
 import { onPageViewed, syncViewed } from './viewed.js';
 import { checkClaude, helperOk, hostCall, maybeAutoRun, recheckTeam, runAtlas, tickJobTimes } from './claude.js';
 import { askViewing, collapse, continueReview, expandFull, followPage, nextIdea, openInDiff, reviewAndNext, select, setMode, showOverview, sideOf, step, stepBy } from './nav.js';
-import { renderAll } from './views.js';
+import { renderAll, renderPanel } from './views.js';
 import { activeGraph } from './diagrams.js';
 import { openAsk, openHelp, openSearch, openSettings } from './modals.js';
 import { afterUpdate, checkForUpdate } from './update.js';
@@ -227,6 +227,7 @@ function boot() {
   afterUpdate();
   setInterval(tickJobTimes, 1000);
   watchCommits();
+  watchSetup();
   if (WIDE) { window.parent.postMessage({ pa: 'wide-ready' }, '*'); return; }
   if (!TAB) return;
   chrome.runtime.connect({ name: 'panel:' + TAB }); // the background disables the panel for this tab once it closes
@@ -238,6 +239,18 @@ function boot() {
     recheckTeam();
     checkCommits('shown');
   });
+}
+
+// While the "Connect an AI" card is up, look for the helper every few seconds: the installer finishes in a terminal,
+// and the panel picks it up on its own instead of waiting for "Check again". Stops after 20 minutes.
+function watchSetup() {
+  const until = Date.now() + 20 * 60e3;
+  const t = setInterval(async () => {
+    if (Date.now() > until) return clearInterval(t);
+    if (S.claude.status !== 'missing' || document.hidden) return;
+    const r = await checkClaude(true);
+    if (r.status === 'ok') { clearInterval(t); toast(aiFull() + ' connected'); renderPanel(); maybeAutoRun(); }
+  }, 5000);
 }
 
 boot();
