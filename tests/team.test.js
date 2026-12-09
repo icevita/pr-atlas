@@ -83,3 +83,11 @@ test('pick: this version first (same key or same per-file fingerprints), author 
   f = await Team.pick([{ login: 'bob', assoc: 'OWNER', body: byBob }], { ...opts, prAuthor: null });
   assert.equal(f.shared.byAuthor, true, 'unknown PR author: ask first');
 });
+
+test('sanitize: before/after kept as a pair of short strings', () => {
+  const a = JSON.parse(JSON.stringify(ATLAS));
+  a.ideas[0].before = 'answered 500'; a.ideas[0].after = 'answers 404';
+  assert.deepEqual([Team.sanitize(a, FILES, GROUPS).ideas[0].before, Team.sanitize(a, FILES, GROUPS).ideas[0].after], ['answered 500', 'answers 404']);
+  a.ideas[0].after = { x: 1 };
+  assert.ok(!('before' in Team.sanitize(a, FILES, GROUPS).ideas[0]));
+});

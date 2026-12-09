@@ -785,3 +785,29 @@ code, .pa-ref { font: 0.92em/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
 .pa-setup-row { align-self: stretch; display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .pa-setup-row .pa-btn { flex: none; }
 .pa-setup-row .pa-sub { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
+
+/* following the flow: who calls this file and what it calls, as jumps to the exact lines */
+.pa-calls { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--line2); }
+.pa-fl { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--mute); }
+button.pa-fl { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--mute); cursor: pointer; border-radius: 5px; padding: 1px 4px; margin: 0 -4px; }
+button.pa-fl:hover, button.pa-fl:focus-visible { background: var(--bg2); color: var(--fg); }
+button.pa-fl:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.pa-fl.out { flex-wrap: wrap; column-gap: 4px; }
+.pa-fl.out > button.pa-fl { margin: 0; }
+.pa-fl.out button.pa-fl.to { color: var(--blue); }
+.pa-fl-k { color: var(--blue); font-weight: 600; width: 12px; text-align: center; flex: none; }
+.pa-fl-f { font: 600 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pa-fl.to .pa-fl-f { color: inherit; }
+.pa-fl-t code, .pa-bo code { font-size: 11px; }
+/* ideas that build on each other */
+.pa-bo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-top: 3px; font-size: 11.5px; color: var(--mute); }
+.pa-ic-body .pa-bo { display: flex; }
+.pa-iv-bo { margin: 0 0 6px; }
+.pa-bo-go { all: unset; cursor: pointer; display: inline-flex; border-radius: 5px; }
+.pa-bo-go:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* before -> after: the change in behaviour, one line each */
+.pa-ba { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 2px 0 8px; padding: 8px 11px; background: var(--bg2); border-radius: 9px; font-size: 12.5px; line-height: 1.5; }
+.pa-ba-k { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); padding-top: 2px; }
+.pa-ba-k.after { color: var(--add); }
+.pa-ba-v code { font-size: 11.5px; }
+.pa-wrap:not(.wide) .pa-st.on + .pa-flow-link { display: none; } /* the open step lists its calls itself */
