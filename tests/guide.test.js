@@ -80,22 +80,6 @@ const flowAtlas = {
   ], skim: [], risks: [], edges: [{ from: 'src/route.ts', to: 'src/service.ts', label: 'createOrder()', why: 'hands over the body' }]
 };
 
-test('flow: each step knows who calls it and what it calls, with the lines on both ends', () => {
-  const v = Guide.build(flowModel, flowAtlas);
-  const id = p => v.byPath.get(p).id;
-  const svc = Guide.flowOf(v, id('src/service.ts'));
-  const from = svc.into.find(x => x.id === id('src/route.ts'));
-  assert.ok(from, 'service is called from the route');
-  assert.equal(from.line, 3, 'the call is on line 3 of the route (kept although the AI also named this edge)');
-  const call = svc.out.find(x => x.id === id('src/repo.ts'));
-  assert.ok(call, 'service calls the repo');
-  assert.equal(call.line, 5);
-  assert.match(call.label, /save/);
-  assert.equal(call.to, 2, 'lands on the definition of save in repo.ts');
-  const route = Guide.flowOf(v, id('src/route.ts'));
-  assert.equal(route.out[0].to, 4, 'createOrder is defined on line 4 of service.ts');
-});
-
 test('flow: ideas that call into another idea say they build on it; before/after only as a pair', () => {
   const v = Guide.build(flowModel, flowAtlas);
   const [orders, receipt] = v.ideas;

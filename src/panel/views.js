@@ -405,28 +405,8 @@ function stepEl(id, k) {
           const btn = h('button', { class: 'pa-spot2', title: (sp.note ? sp.note.replace(/\*\*|`/g, '') + '\n' : '') + (WIDE ? 'Open these lines in ' + site() : 'Show these lines in the PR') + (j < 9 ? ' (' + (j + 1) + ')' : ''), onclick: e => { e.stopPropagation(); setCurrent(id); openInDiff(id, sideOf(n) + sp.line, sp.end); } },
             h('span', { class: 'pa-ln' }, spotLabel(sp)), h('span', { class: 'pa-spot-note' }, ...rich(sp.note || 'Changed lines', false)), WIDE ? h('span', { class: 'pa-spot-go' }, 'Open in ' + site(), svgIcon('ext')) : '');
           return WIDE ? h('div', { class: 'pa-spotw' }, btn, snippet(n, sp)) : btn;
-        })) : '',
-        flowBlock(n))));
+        })) : '')));
   return li;
-}
-// how this file connects to the other steps: who calls it, and what it calls, each a jump to the exact line
-function goLine(n, line) { if (WIDE || !line) { setCurrent(n.id); if (!WIDE) openInDiff(n.id); } else jumpLines(n, line, line); }
-function stepRef(id) {
-  const v = S.view, it = item(id), ch = v.chapterOf.get(id) || (it?.groupId && v.chapterOf.get(it.groupId));
-  const here = ch && ch.id === ui.shown;
-  return [ch && ch.idea && !here ? ideaChip(ch, 'sm') : '', h('span', { class: 'pa-fl-f' }, it?.label || it?.name || '')];
-}
-function flowBlock(n) {
-  const v = S.view; if (!v || n.group) return '';
-  const f = Guide.flowOf(v, n.id); if (!f.into.length && !f.out.length) return '';
-  const row = (cls, title, onclick, ...kids) => h('button', { class: 'pa-fl ' + cls, title, onclick: e => { e.stopPropagation(); onclick(); } }, ...kids);
-  return h('div', { class: 'pa-calls' },
-    ...f.into.map(x => { const src = v.nodes.get(x.id); return row('in', 'Show the call in ' + src.path + (x.line ? ':' + x.line : ''), () => goLine(src, x.line),
-      h('span', { class: 'pa-fl-k' }, '←'), 'Called from ', ...stepRef(x.id), x.line ? h('span', { class: 'pa-ln' }, 'L' + x.line) : ''); }),
-    ...f.out.map(x => { const dst = v.nodes.get(x.id); return h('div', { class: 'pa-fl out' },
-      x.line ? row('ln', 'Show the call in this file', () => goLine(n, x.line), h('span', { class: 'pa-ln' }, 'L' + x.line)) : h('span', { class: 'pa-fl-k' }, '→'),
-      h('span', { class: 'pa-fl-t' }, x.line ? 'calls ' : '', x.label ? h('code', {}, x.label) : ''),
-      row('to', 'Go to ' + dst.path + (x.to ? ':' + x.to : ''), () => goLine(dst, x.to), '→ ', ...stepRef(x.id))); }));
 }
 // the changed lines of one spot, rendered like a small diff with syntax colors (full-screen view)
 function snippet(n, sp, pad = 3) {

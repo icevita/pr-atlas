@@ -141,35 +141,6 @@ var Guide = (() => {
     return { nodes, byPath, edges, chapters, ideas: chapters.filter(c => c.idea), groups, order, stepOf: new Map(order.map((id, i) => [id, i])), chapterOf, summary, source: atlas ? 'claude' : 'static', files: model.files.length };
   }
 
-  // where a symbol used in a call is defined in the target file (its changed definition if it has one)
-  function defLine(n, sym) {
-    const defs = n?.file?.defs || [], parts = String(sym || '').split('.'), names = parts.length > 1 ? [parts[parts.length - 1], parts[0]] : parts;
-    for (const name of names) {
-      const ds = defs.filter(d => d.name === name);
-      const d = ds.find(x => x.changed) || ds[0];
-      if (d) return d.line;
-    }
-    return null;
-  }
-  // how one file connects to the rest of the guide: who calls it (and from which line), what it calls (from which line, to which line)
-  function flowOf(view, id, max = 3) {
-    const placed = x => view.stepOf.has(x) || view.nodes.get(x)?.groupId;
-    const into = [], out = [];
-    for (const e of view.edges) {
-      if (e.kind === 'tests' || e.kind === 'imports') continue;
-      if (e.to === id && placed(e.from)) {
-        const u = (e.uses || [])[0];
-        into.push({ id: e.from, line: u ? u.line : (e.lines || [])[0] || null, sym: u ? u.sym : (e.symbols || [])[0] || '', label: e.short || '' });
-      }
-      if (e.from === id && placed(e.to)) {
-        const uses = (e.uses || []).length ? e.uses : (e.symbols || []).length ? e.symbols.map((sym, i) => ({ sym, line: (e.lines || [])[i] || null })) : [{ sym: '', line: (e.lines || [])[0] || null }];
-        for (const u of uses) out.push({ id: e.to, line: u.line, sym: u.sym, label: u.sym ? symbolLabel(u.sym) : (e.short || ''), to: u.sym ? defLine(view.nodes.get(e.to), u.sym) : null });
-      }
-    }
-    const byLine = (a, b) => (a.line || 1e9) - (b.line || 1e9);
-    return { into: into.sort(byLine).slice(0, max), out: out.sort(byLine).slice(0, max) };
-  }
-
-  return { isIdeas, build, labels, sideOf, snapSpot, defaultSpot, symbolLabel, defLine, flowOf };
+  return { isIdeas, build, labels, sideOf, snapSpot, defaultSpot, symbolLabel };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Guide;
