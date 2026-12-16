@@ -278,10 +278,16 @@ function recordRun(res) {
   S.runs = [...(S.runs || []), { at: Date.now(), files: st.files, lines: st.add + st.del, usd: typeof u.usd === 'number' ? u.usd : null, seconds: res.data._meta.seconds || Math.round((u.ms || 0) / 1000) }].slice(-40);
   put({ 'pa:runs': S.runs });
 }
+// A run's size: changed lines, plus a share for each file, since the AI opens files one by one and a
+// 432-file PR takes minutes even when each file changes by a line or two.
+const runSize = r => (r.lines || 0) + 10 * (r.files || 0);
 export function estimate() {
-  const runs = (S.runs || []).filter(r => r.seconds > 0), lines = S.model.stats.add + S.model.stats.del;
+  const runs = (S.runs || []).filter(r => r.seconds > 0), st = S.model.stats, size = runSize({ lines: st.add + st.del, files: st.files });
   if (!runs.length) return null;
-  const near = runs.filter(r => r.lines >= lines / 2.5 && r.lines <= lines * 2.5), use = near.length >= 2 ? near : runs;
+  const near = runs.filter(r => runSize(r) >= size / 2.5 && runSize(r) <= size * 2.5);
+  // much bigger than anything run before: the median of small PRs would promise seconds for a job that takes minutes
+  if (!near.length && size > 2.5 * Math.max(...runs.map(runSize))) return { bigger: true, n: runs.length };
+  const use = near.length ? near : runs;
   return { usd: median(use.map(r => r.usd)), seconds: median(use.map(r => r.seconds)), n: use.length, similar: use === near };
 }
 export async function runExplain(n, question) {
