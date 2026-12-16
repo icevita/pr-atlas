@@ -44,6 +44,7 @@ function tierLine(pr) {
 }
 const ideaDone = ch => ch.members.filter(id => isReviewed(item(id))).length;
 function sourceLine() {
+  if (globalThis.PA_DEMO_VERSION) return h('div', { class: 'pa-src' }, 'Prepared sample guide · No live AI analysis');
   const m = S.atlas?._meta || {}, job = atlasJob();
   if (job) return h('div', { class: 'pa-src busy' }, h('span', { class: 'pa-spin' }), h('span', { class: 'pa-cs-prog' }, 'Re-analyzing: ' + (job.progress || 'starting…')), h('button', { class: 'pa-link-btn', onclick: () => cancelJob(job) }, 'Stop'));
   const where = m.repo === false ? 'only the diff (the repo could not be cloned)' : 'a full checkout' + (m.head ? ' at ' + String(m.head).slice(0, 7) : '');
@@ -403,15 +404,30 @@ function alsoRow(id) {
     h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, newerMark(n), eyeTag(), n.risks.length ? h('span', { class: 'pa-ic-risk sm', title: n.risks.map(r => (r.line ? 'L' + r.line + ': ' : '') + r.note).join('\n') }, '⚠ ' + n.risks.length) : ''),
       h('span', { class: 'pa-ar-sum' }, n.alsoNote ? rich(n.alsoNote) : n.dir)));
 }
+// Preserve the visible range when a Viewed toggle re-renders the panel.
+const groupLimits = new WeakMap();
 function groupView(g) {
   const v = S.view, gi = [...v.groups.keys()].indexOf(g.id);
+  const list = h('div', { class: 'pa-also-list' });
+  const more = h('button', { class: 'pa-btn', onclick: appendPage });
+  function appendPage(event) {
+    const start = list.childElementCount;
+    const end = event ? start + 200 : groupLimits.get(g) || 200;
+    groupLimits.set(g, end);
+    for (const id of g.members.slice(start, end)) {
+      const n = v.nodes.get(id), rv = isReviewed(n);
+      list.append(h('div', { class: 'pa-ar compact' + (rv ? ' done' : '') + (ui.viewing === id ? ' viewing' : ''), 'data-id': id, title: n.path, onclick: () => openInDiff(id) },
+        h('span', { class: 'pa-box' + (rv ? ' on' : ''), onclick: e => { e.stopPropagation(); toggleReviewed(id); } }, rv ? '✓' : ''),
+        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))));
+    }
+    const left = g.members.length - list.childElementCount;
+    more.hidden = !left;
+    more.textContent = 'Show next ' + Math.min(200, left) + ' files (' + left + ' remaining)';
+  }
+  appendPage();
   return h('div', { class: 'pa-iv' },
     ...ivHead(viewBar('Skim ' + (gi + 1) + ' of ' + v.groups.size, [pinBtn()]), [skimChip('lg'), h('span', {}, g.title)], g.note, null),
-    h('div', { class: 'pa-also-list' }, ...g.members.slice(0, 400).map(id => { const n = v.nodes.get(id), rv = isReviewed(n);
-      return h('div', { class: 'pa-ar compact' + (rv ? ' done' : '') + (ui.viewing === id ? ' viewing' : ''), 'data-id': id, title: n.path, onclick: () => openInDiff(id) },
-        h('span', { class: 'pa-box' + (rv ? ' on' : ''), onclick: e => { e.stopPropagation(); toggleReviewed(id); } }, rv ? '✓' : ''),
-        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))); })),
-    g.members.length > 400 ? h('p', { class: 'pa-sub' }, '+' + (g.members.length - 400) + ' more') : '');
+    list, more);
 }
 export function renderPanelFoot() {
   const v = S.view, it = v && v.source === 'claude' && !S.overview && (S.mode === 'guide' || WIDE) ? item(S.selected) : null;

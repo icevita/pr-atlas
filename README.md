@@ -11,13 +11,17 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc"><b>Add to Chrome</b></a> ·
-  <a href="https://icevita.github.io/pr-atlas/demo/"><b>Live demo</b></a> ·
+  <a href="https://icevita.github.io/pr-atlas/demo/"><b>Try the 2,000-file sample</b></a> ·
   <a href="https://icevita.github.io/pr-atlas/">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="#pr-atlas-for-teams">For Teams</a> ·
   <a href="docs/USER-GUIDE.md">User guide</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+  <a href="https://icevita.github.io/pr-atlas/demo/"><img src="docs/img/large-pr.png" width="800" alt="Prepared checkout guide for a synthetic 2,000-file PR"></a>
 </p>
 
 <p align="center">

@@ -11,17 +11,17 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://icevita.github.io/pr-atlas/">
 <meta property="og:site_name" content="PR Atlas">
-<meta property="og:image" content="https://icevita.github.io/pr-atlas/img/og.png">
+<meta property="og:image" content="https://icevita.github.io/pr-atlas/img/large-pr.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="PR Atlas: the main ideas of a pull request first, then the files in the order the code runs">
+<meta property="og:image:alt" content="Synthetic 2,000-file PR with a prepared guide. Read 11 closely, glance at 3 and skim 1,986.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="PR Atlas | Read large pull requests one change at a time">
 <meta name="twitter:description" content="Find where to start in a large PR. PR Atlas groups related edits, suggests a reading order and links to the exact lines in GitHub or GitLab.">
-<meta name="twitter:image" content="https://icevita.github.io/pr-atlas/img/og.png">
+<meta name="twitter:image" content="https://icevita.github.io/pr-atlas/img/large-pr.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PR Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows, Chrome","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://icevita.github.io/pr-atlas/","downloadUrl":"https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc","license":"https://www.apache.org/licenses/LICENSE-2.0"}</script>
 <link rel="icon" href="img/icon.png">
-<link rel="artifact-thumbnail" href="img/og.png">
+<link rel="artifact-thumbnail" href="img/large-pr.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap">
@@ -155,10 +155,10 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   <div class="hero-top">
     <p class="eyebrow">Chrome extension for GitHub and GitLab</p>
     <h1>Read large pull requests one change at a time.</h1>
-    <p class="lead">80 files changed. Where do you start? PR Atlas groups related edits, suggests which file to open first and takes you straight to the lines to read next.</p>
+    <p class="lead">2,000 files changed. Where do you start? PR Atlas groups related edits, suggests which file to open first and takes you straight to the lines to read next.</p>
     <div class="cta">
       <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome, free</a>
-      <a class="btn" href="demo/">Try a sample PR</a>
+      <a class="btn" href="demo/">Try a 2,000-file sample</a>
       <p class="cta-note">For Mac, Linux and Windows. Uses the Claude Code CLI you already have (Codex and Copilot CLI in beta). Open source, no account. <a href="#install">How to set up</a></p>
     </div>
   </div>
@@ -185,7 +185,7 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 
 <section class="band alt" id="why"><div class="wrap">
   <h2>Could a checkout retry charge someone twice?</h2>
-  <p class="lead">The sample PR touches 17 files. To answer one review question, you need to follow the same payment through several of them.</p>
+  <p class="lead">This synthetic PR has 2,000 changed files. A prepared guide groups 1,983 repetitive test fixtures together so you can follow the payment through the remaining 17 files.</p>
   <div class="two">
     <div class="card"><h3>Start with the request</h3><p>Open the checkout route. Where does the key that identifies a payment come from? Follow it into the charge service.</p></div>
     <div class="card"><h3>Check the retry</h3><p>If the first request times out, does the next attempt reuse that key? Check the Stripe client and see which cases the tests cover.</p></div>
