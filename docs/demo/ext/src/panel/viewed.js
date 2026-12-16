@@ -28,7 +28,15 @@ function markGh(paths, on) {
 }
 function viewedTrouble(err) {
   if (ui.viewedWarned) return; ui.viewedWarned = true;
-  toast('Could not update ' + site() + '’s “Viewed” for some files: ' + String(err || 'unknown error').replace(/^GitHub:\s*/, '').slice(0, 140), 6000);
+  // the GitHub CLI's raw output (URLs, API paths) means nothing in a toast: say why in a few words, keep the rest in the console
+  const e = String(err || '').replace(/^GitHub:\s*/, '');
+  const why = /auth login|not logged in|401|bad credentials/i.test(e) ? 'the GitHub CLI is not signed in (run gh auth login)'
+    : /403|forbidden|permission|not accessible|not enabled/i.test(e) ? 'no permission for this repository'
+    : /rate limit/i.test(e) ? 'GitHub’s rate limit, try again later'
+    : /network|timed? ?out|could not resolve|ENOTFOUND|ECONN/i.test(e) ? 'a network error'
+    : /^[^/{}]{1,90}$/.test(e) ? e : 'a GitHub CLI error';
+  if (e) console.warn('[PR Atlas] Viewed sync:', e);
+  toast('Could not sync ' + site() + '’s “Viewed” for some files: ' + why + '. PR Atlas keeps your ticks here.', 6000);
 }
 async function pushViewed(paths, on) {
   if (!syncOn() || !paths.length || !TAB || !S.pr) return;

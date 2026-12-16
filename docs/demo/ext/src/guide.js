@@ -90,7 +90,7 @@ var Guide = (() => {
           const n = byPath.get(norm(typeof x === 'string' ? x : x?.path));
           if (n && !main.includes(n.id) && !also.includes(n.id)) { also.push(n.id); n.quick = true; n.claude = true; if (x && x.summary) n.alsoNote = x.summary; }
         }
-        if (main.length + also.length) chapters.push({ id: idea.id || 'i' + i, idea: true, title: idea.title || 'Idea ' + (i + 1), what: idea.what || '', why: idea.why || '', points: (Array.isArray(idea.points) ? idea.points : []).filter(x => typeof x === 'string' && x.trim()).slice(0, 5), core: idea.core !== false, members: [...main, ...also], main: main.length });
+        if (main.length + also.length) chapters.push({ id: idea.id || 'i' + i, idea: true, title: idea.title || 'Idea ' + (i + 1), what: idea.what || '', why: idea.why || '', before: idea.before && idea.after ? String(idea.before) : '', after: idea.before && idea.after ? String(idea.after) : '', points: (Array.isArray(idea.points) ? idea.points : []).filter(x => typeof x === 'string' && x.trim()).slice(0, 5), core: idea.core !== false, members: [...main, ...also], main: main.length });
       });
       for (const r of atlas.risks || []) { const n = byPath.get(norm(r.path)); if (n) n.risks.push({ line: +r.line || null, note: String(r.note || ''), high: r.severity === 'high' }); }
       const pairs = new Map(edges.map(e => [e.from + '>' + e.to, e]));
@@ -98,7 +98,7 @@ var Guide = (() => {
         const a = byPath.get(norm(ae.from)), b = byPath.get(norm(ae.to));
         if (!a || !b || a === b) continue;
         const key = a.id + '>' + b.id, prev = pairs.get(key);
-        pairs.set(key, { id: prev ? prev.id : 'ce' + pairs.size, from: a.id, to: b.id, kind: ae.kind || prev?.kind || 'calls', why: ae.why || prev?.why || '', short: ae.label || prev?.short || '', isNew: ae.new != null ? !!ae.new : (prev ? !!prev.isNew : true), source: 'claude', lines: prev?.lines || [] });
+        pairs.set(key, { id: prev ? prev.id : 'ce' + pairs.size, from: a.id, to: b.id, kind: ae.kind || prev?.kind || 'calls', why: ae.why || prev?.why || '', short: ae.label || prev?.short || '', isNew: ae.new != null ? !!ae.new : (prev ? !!prev.isNew : true), source: 'claude', lines: prev?.lines || [], symbols: prev?.symbols || [], uses: prev?.uses || [] });
       }
       edges = [...pairs.values()];
       rawGroups = (atlas.skim || []).map(g => ({ title: g.title, note: g.note || '', paths: (g.paths || []).map(norm) }));
@@ -128,6 +128,16 @@ var Guide = (() => {
     if (groups.size) chapters.push({ id: '_skim', skim: true, title: 'Skim', members: [...groups.keys()] });
     const order = chapters.flatMap(c => c.members);
     const chapterOf = new Map(); chapters.forEach(c => c.members.forEach(id => chapterOf.set(id, c)));
+    // ideas that build on each other: a file of one idea calls or uses code from a file of another
+    for (const c of chapters) if (c.idea) c.buildsOn = [];
+    for (const e of edges) {
+      if (e.kind === 'tests' || e.kind === 'imports') continue;
+      const from = chapterOf.get(e.from), to = chapterOf.get(e.to);
+      if (!from || !to || from === to || !from.idea || !to.idea) continue;
+      let dep = from.buildsOn.find(d => d.id === to.id);
+      if (!dep) { dep = { id: to.id, symbols: [] }; from.buildsOn.push(dep); }
+      for (const sym of e.symbols || []) if (dep.symbols.length < 2 && !dep.symbols.includes(sym)) dep.symbols.push(sym);
+    }
     return { nodes, byPath, edges, chapters, ideas: chapters.filter(c => c.idea), groups, order, stepOf: new Map(order.map((id, i) => [id, i])), chapterOf, summary, source: atlas ? 'claude' : 'static', files: model.files.length };
   }
 

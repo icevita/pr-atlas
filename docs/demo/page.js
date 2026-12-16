@@ -34,11 +34,12 @@
   const viewed = new Set();
 
   function draw() {
+    if (FILES.length === 17) { $('size').href = '?size=2000'; $('size').textContent = 'Try 2,000 files'; document.title = 'PR Atlas | Explore a 17-file sample PR'; }
     $('pr-title').textContent = D.title;
     $('pr-author').textContent = D.author;
     $('pr-branch').textContent = D.head;
     const add = FILES.reduce((a, f) => a + f.add, 0), del = FILES.reduce((a, f) => a + f.del, 0);
-    $('pr-stats').textContent = FILES.length + ' files changed, +' + add + ' −' + del;
+    $('pr-stats').textContent = FILES.length.toLocaleString('en-US') + ' files changed, +' + add + ' −' + del;
     for (const f of FILES) {
       const box = el('section', 'file'); box.dataset.path = f.path;
       const head = el('div', 'fh');
@@ -106,8 +107,13 @@
   let current = null, jumping = 0, followTimer = 0;
   function onScreen() {
     const line = narrow() ? 140 : pane.getBoundingClientRect().top + 120;
-    for (const f of FILES) { const r = byPath.get(f.path).box.getBoundingClientRect(); if (r.bottom > line) return f.path; }
-    return FILES[FILES.length - 1].path;
+    let lo = 0, hi = FILES.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (byPath.get(FILES[mid].path).box.getBoundingClientRect().bottom > line) hi = mid;
+      else lo = mid + 1;
+    }
+    return FILES[lo].path;
   }
   function onScroll() {
     clearTimeout(followTimer);

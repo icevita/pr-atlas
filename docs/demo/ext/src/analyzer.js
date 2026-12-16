@@ -369,10 +369,12 @@ var Analyzer = (() => {
       if (from === to) return;
       const key = from.id + '>' + to.id;
       let e = edgeMap.get(key);
-      if (!e) { e = { id: 'e' + edgeMap.size, from: from.id, to: to.id, kind, symbols: [], lines: [], isNew: false, source: 'static' }; edgeMap.set(key, e); }
+      if (!e) { e = { id: 'e' + edgeMap.size, from: from.id, to: to.id, kind, symbols: [], lines: [], uses: [], isNew: false, source: 'static' }; edgeMap.set(key, e); }
       if (EDGE_RANK[kind] < EDGE_RANK[e.kind]) e.kind = kind;
       for (const s of data.symbols || []) if (!e.symbols.some(x => x === s || x.startsWith(s + '.'))) e.symbols.push(s);
       if (data.line && !e.lines.includes(data.line)) e.lines.push(data.line);
+      // which symbol is used on which line of the caller: lets the panel link a call site to the step it leads to
+      if (data.line) for (const s of data.symbols || []) if (!e.uses.some(u => u.sym === s)) e.uses.push({ sym: s, line: data.line });
       if (data.isNew) e.isNew = true;
     };
     // the patterns for one symbol name, compiled once per analysis (the same names recur across files)

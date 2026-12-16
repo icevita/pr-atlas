@@ -35,7 +35,9 @@ function fileProgress() {
   const tier = ids => ({ done: ids.filter(id => isReviewed(item(id))).length, total: ids.length });
   const read = tier(v.ideas.flatMap(c => c.members.slice(0, c.main))), glance = tier(v.ideas.flatMap(c => c.members.slice(c.main))), skim = tier([...v.groups.keys()]);
   const units = read.total + glance.total + skim.total, unitsDone = read.done + glance.done + skim.done;
-  return { done, total: v.files, read, glance, skim, frac: units ? unitsDone / units : 0 };
+  // the progress bar counts a skim group as one step, but the label counts files, like the plan line above it
+  const skimFiles = tier([...v.groups.values()].flatMap(g => g.members));
+  return { done, total: v.files, read, glance, skim: skimFiles, frac: units ? unitsDone / units : 0 };
 }
 function tierLine(pr) {
   const bits = [['Read', pr.read], ['Glance', pr.glance], ['Skim', pr.skim]].filter(([, t]) => t.total)
@@ -44,6 +46,7 @@ function tierLine(pr) {
 }
 const ideaDone = ch => ch.members.filter(id => isReviewed(item(id))).length;
 function sourceLine() {
+  if (globalThis.PA_DEMO_VERSION) return h('div', { class: 'pa-src' }, 'Prepared sample guide · No live AI analysis');
   const m = S.atlas?._meta || {}, job = atlasJob();
   if (job) return h('div', { class: 'pa-src busy' }, h('span', { class: 'pa-spin' }), h('span', { class: 'pa-cs-prog' }, 'Re-analyzing: ' + (job.progress || 'starting…')), h('button', { class: 'pa-link-btn', onclick: () => cancelJob(job) }, 'Stop'));
   const where = m.repo === false ? 'only the diff (the repo could not be cloned)' : 'a full checkout' + (m.head ? ' at ' + String(m.head).slice(0, 7) : '');
@@ -110,7 +113,7 @@ function errorBox(title, msg, btn, fn, retrying = false) {
   const cmd = /gh auth login|not logged in/i.test(msg) ? 'gh auth login' : /brew install gh|install `?gh`?/i.test(msg) ? (OS === 'windows' ? 'winget install GitHub.cli' : OS === 'mac' ? 'brew install gh' : '') : '';
   const copy = cmd ? h('button', { class: 'pa-cmd', title: 'Copy', onclick: e => { navigator.clipboard?.writeText(cmd); e.currentTarget.classList.add('ok'); } }, h('code', {}, cmd), h('span', {}, 'Copy')) : '';
   return h('div', { class: 'pa-card err', role: 'alert' }, h('h3', {}, title),
-    h('p', {}, first),
+    h('p', {}, ...rich(first, false)),
     retrying ? h('p', { class: 'pa-retry' }, h('span', { class: 'pa-spin' }), 'Trying again automatically in 20 seconds.') : '',
     cmd ? h('div', { class: 'pa-err-fix' }, h('span', { class: 'pa-sub' }, 'To fix it for good, run this in a terminal:'), copy) : '',
     h('div', { class: 'pa-row-btns' }, h('button', { class: 'pa-btn', onclick: fn }, btn)),
@@ -145,8 +148,34 @@ function preAnalysis() {
     h('p', { class: 'pa-sub' }, expectLine(true)),
     h('button', { class: 'pa-btn primary', onclick: () => runAtlas() }, svgIcon('spark'), 'Analyze this PR', kbd('C'))));
   const groups = S.model.groups || [], mech = groups.reduce((a, g) => a + g.paths.length, 0);
-  if (mech && (job || S.claude.status === 'ok')) box.append(h('p', { class: 'pa-pre-note' }, mech + ' of ' + S.model.stats.files + ' files look mechanical (' + groups.map(g => g.title.replace(/ \(\d+ files\)$/, '').toLowerCase()).join('; ') + '). They will go to Skim.'));
+  if (mech && (job || S.claude.status === 'ok') && !S.atlasError) box.append(h('p', { class: 'pa-pre-note' }, mech + ' of ' + S.model.stats.files + ' files look mechanical (' + groupKinds(groups) + '). They will go to Skim.'));
+  // no AI answer yet and none coming: show the quick outline (no AI) the docs promise, so the PR is never a blank page
+  if (!job && !S.sharedOld && S.claude.status !== 'checking' && S.claude.status !== 'unknown' && (S.claude.status !== 'ok' || S.atlasError)) box.append(quickOutline());
   return box;
+}
+// "same edit in 4 files; same edit in 4 files" reads like a bug: count repeats instead
+function groupKinds(groups) {
+  const seen = new Map();
+  for (const g of groups) { const k = g.title.replace(/ \(\d+ files\)$/, '').toLowerCase(); seen.set(k, (seen.get(k) || 0) + 1); }
+  return [...seen].map(([k, n]) => n > 1 ? k + ' (×' + n + ')' : k).join('; ');
+}
+// The static analysis (imports, calls, repeated edits) as a reading order: works without the helper or an AI.
+const OUTLINE_FILES = 6;
+function quickOutline() {
+  const v = S.view, flows = v.ideas, skim = [...v.groups.values()];
+  const fileBtn = id => { const n = v.nodes.get(id); return h('li', {}, h('button', { class: 'pa-ol-file', title: n.path + ' · show it in ' + site(), onclick: () => openInDiff(id) },
+    h('span', { class: 'pa-ol-name' }, n.label || n.name), h('span', { class: 'pa-ol-n' }, h('span', { class: 'add' }, '+' + n.add), ' ', h('span', { class: 'del' }, '−' + n.del)))); };
+  const flow = (ch, i) => {
+    const more = ch.members.length - OUTLINE_FILES, list = h('ol', { class: 'pa-ol-files' }, ...ch.members.slice(0, OUTLINE_FILES).map(fileBtn));
+    const moreBtn = more > 0 ? h('button', { class: 'pa-link-btn pa-ol-more', onclick: e => { list.append(...ch.members.slice(OUTLINE_FILES).map(fileBtn)); e.currentTarget.remove(); } }, more + ' more') : '';
+    return h('div', { class: 'pa-ol-flow' }, h('div', { class: 'pa-ol-title' }, h('span', { class: 'pa-inum sm' }, String(i + 1)), h('span', {}, ch.title.replace(/^Flow: /, ''))), list, moreBtn);
+  };
+  const skimFiles = skim.reduce((a, g) => a + g.members.length, 0);
+  return h('div', { class: 'pa-card pa-outline' },
+    h('h3', {}, 'Quick outline'),
+    h('p', { class: 'pa-sub' }, 'Made in your browser from imports and calls, no AI. Files are in the order the code runs; click one to open it in ' + site() + '. ' + aiName() + ' turns this into main ideas with notes and code spots.'),
+    ...flows.map(flow),
+    skimFiles ? h('p', { class: 'pa-ol-skim' }, h('span', { class: 'pa-inum sm skim' }, 'S'), 'Skim last: ' + skimFiles + ' file' + (skimFiles === 1 ? '' : 's') + ' (' + groupKinds(skim) + ')') : '');
 }
 function expectLine(withCost) {
   const e = estimate();
@@ -159,7 +188,8 @@ function setupCard() {
     h('ol', { class: 'pa-steps-ol' },
       claudeStep(),
       h('li', {}, installWhere, installCmd())),
-    h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'),
+    h('div', { class: 'pa-setup-row' }, h('button', { class: 'pa-btn primary', onclick: async () => { await checkClaude(true); renderPanel(); maybeAutoRun(); } }, 'Check again'),
+      h('span', { class: 'pa-sub' }, 'or just wait: PR Atlas notices the helper on its own.')),
     h('p', { class: 'pa-sub pa-teams-note' }, 'No AI of your own? With ', h('a', { href: TEAMS_URL, target: '_blank', rel: 'noopener', class: 'pa-ref' }, TEAMS),
       ' your repository’s CI makes the guide for every PR, and it opens here with no setup.'));
 }
@@ -241,8 +271,8 @@ function overview() {
   // the plan, in one line: what needs real attention and what can be skimmed
   const close = v.ideas.reduce((a, c) => a + c.main, 0), quick = v.ideas.reduce((a, c) => a + c.members.length - c.main, 0);
   const skim = [...v.groups.values()].reduce((a, g) => a + g.members.length, 0);
-  const bits = [h('b', {}, v.ideas.length + (v.ideas.length === 1 ? ' idea' : ' ideas')), close + ' file' + (close === 1 ? '' : 's') + ' to read closely'];
-  if (quick) bits.push(quick + ' to glance at'); if (skim) bits.push(skim + ' to skim');
+  const bits = [h('b', {}, v.ideas.length + (v.ideas.length === 1 ? ' idea' : ' ideas')), close.toLocaleString('en-US') + ' file' + (close === 1 ? '' : 's') + ' to read closely'];
+  if (quick) bits.push(quick.toLocaleString('en-US') + ' to glance at'); if (skim) bits.push(skim.toLocaleString('en-US') + ' to skim');
   box.append(h('p', { class: 'pa-plan' }, ...bits.flatMap((b, i) => i ? [' · ', b] : [b])));
   if (S.atlas?._meta?.repo === false && !S.cache.shared) box.append(h('div', { class: 'pa-limit', title: aiName() + ' could not clone the repository, so it saw only the changed lines. Ideas and risks may miss context from the rest of the code. Log in with gh (gh auth login) and re-run.' }, h('span', { class: 'pa-limit-k' }, 'Diff only'), aiName() + ' saw only the changed lines, not the repo. ', h('button', { class: 'pa-link-btn', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')));
   const high = (S.atlas?.risks || []).filter(r => r.severity === 'high' && v.byPath.get(r.path)).slice(0, 2);
@@ -261,7 +291,7 @@ function overview() {
     const cur = WIDE && ui.shown === ch.id;
     return h('button', { class: 'pa-ic' + (complete ? ' done' : '') + (done && !complete ? ' started' : '') + (cur ? ' cur' : ''), style: '--ic:' + ideaColor(ch), onclick: () => openIdea(ch) },
       h('span', { class: 'pa-ic-n', title: 'Idea ' + (i + 1) + (complete ? ' · reviewed' : '') }, String(i + 1), complete ? h('i', { class: 'pa-ic-ok' }, '✓') : ''),
-      h('span', { class: 'pa-ic-body' }, h('b', {}, ch.title), ch.what ? h('span', { class: 'pa-ic-what' }, ...rich(ch.what, false)) : ''),
+      h('span', { class: 'pa-ic-body' }, h('b', {}, ch.title), ch.what ? h('span', { class: 'pa-ic-what' }, ...rich(ch.what, false)) : '', buildsOn(ch)),
       h('span', { class: 'pa-ic-side' }, h('span', { class: 'pa-ic-c' }, done + '/' + all),
         ch.members.some(id => isNewer(S.view.nodes.get(id))) ? h('span', { class: 'pa-newer', title: 'Has files changed by newer commits' }, 'changed') : '',
         risks ? h('span', { class: 'pa-ic-risk', title: risks + ' risk' + (risks === 1 ? '' : 's') + ' flagged by ' + aiName() }, '⚠ ' + risks) : ''));
@@ -301,6 +331,10 @@ function ideaView(ch) {
     h('button', { class: 'pa-icon', disabled: i <= 0, title: 'Previous idea (P)', onclick: () => nextIdea(-1) }, svgIcon('up')),
     h('button', { class: 'pa-icon', disabled: v.chapters.indexOf(ch) >= v.chapters.length - 1, title: 'Next idea (N)', onclick: () => nextIdea(1) }, svgIcon('down'))]),
     [ideaChip(ch, 'lg'), h('span', {}, ch.title)], ch.what, ideaColor(ch)));
+  if (ch.before && ch.after) box.append(h('div', { class: 'pa-ba' },
+    h('span', { class: 'pa-ba-k' }, 'Before'), h('span', { class: 'pa-ba-v' }, ...rich(ch.before, false)),
+    h('span', { class: 'pa-ba-k after' }, 'After'), h('span', { class: 'pa-ba-v' }, ...rich(ch.after, false))));
+  const bo = buildsOn(ch, true); if (bo) box.append(h('p', { class: 'pa-iv-bo' }, bo));
   // the side panel shows one sentence; why and the bullet points wait behind a link (full screen shows them all)
   const why = ch.why && !/^unclear/i.test(ch.why) ? h('p', { class: 'pa-iv-why' }, h('b', {}, 'Why: '), ...rich(ch.why)) : '';
   const pts = ch.points && ch.points.length ? h('ul', { class: 'pa-points' }, ...ch.points.map(t => h('li', {}, ...rich(t)))) : '';
@@ -318,14 +352,24 @@ function ideaView(ch) {
     const ol = h('ol', { class: 'pa-steps2' });
     main.forEach((id, k) => {
       ol.append(stepEl(id, k));
-      const nx = main[k + 1]; if (!nx || !WIDE) return;
+      const nx = main[k + 1]; if (!nx) return;
       const e = v.edges.find(e => e.from === id && e.to === nx && e.kind !== 'tests') || v.edges.find(e => e.from === nx && e.to === id && e.kind !== 'tests');
+      if (!e && !WIDE) return;
       ol.append(h('li', { class: 'pa-flow-link', title: e?.why || '' }, e ? h('span', {}, (e.from === id ? 'calls ' : 'called by ') + (e.short && !/^(calls|uses|imports|renders)$/.test(e.short) ? e.short : '')) : ''));
     });
     box.append(ol);
   }
   if (also.length) box.append(h('div', { class: 'pa-label' }, main.length ? 'Tests & small edits' : 'Files'), h('div', { class: 'pa-also-list' }, ...also.map(alsoRow)));
   return box;
+}
+// "Builds on idea 1: uses `createOrder`": which other ideas this one's code calls into, so you know what to read first
+function buildsOn(ch, link) {
+  const v = S.view, deps = (ch.buildsOn || []).map(d => ({ ...d, ch: v.chapters.find(c => c.id === d.id) })).filter(d => d.ch);
+  if (!deps.length) return '';
+  const syms = deps.flatMap(d => d.symbols).slice(0, 2);
+  const chips = deps.map(d => link ? h('button', { class: 'pa-bo-go', title: 'Open idea ' + (ideaIndex(d.ch) + 1) + ': ' + d.ch.title, onclick: e => { e.stopPropagation(); openIdea(d.ch); } }, ideaChip(d.ch, 'sm')) : ideaChip(d.ch, 'sm'));
+  return h('span', { class: 'pa-bo', title: deps.map(d => 'Idea ' + (ideaIndex(d.ch) + 1) + ': ' + d.ch.title).join('\n') },
+    deps.length > 1 ? 'Builds on ideas' : 'Builds on idea', ...chips, syms.length ? h('span', {}, '· uses ', ...syms.flatMap((x, i) => [i ? ', ' : '', h('code', {}, Guide.symbolLabel(x))])) : '');
 }
 // one line per file (name and a short role); only the current file opens up with its check, risks and lines
 function stepEl(id, k) {
@@ -403,15 +447,16 @@ function alsoRow(id) {
     h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, newerMark(n), eyeTag(), n.risks.length ? h('span', { class: 'pa-ic-risk sm', title: n.risks.map(r => (r.line ? 'L' + r.line + ': ' : '') + r.note).join('\n') }, '⚠ ' + n.risks.length) : ''),
       h('span', { class: 'pa-ar-sum' }, n.alsoNote ? rich(n.alsoNote) : n.dir)));
 }
+// Every file of the group, however many: 2,000 compact rows draw in a few dozen ms, and a row left
+// out could not show which file GitHub has on screen.
 function groupView(g) {
   const v = S.view, gi = [...v.groups.keys()].indexOf(g.id);
   return h('div', { class: 'pa-iv' },
     ...ivHead(viewBar('Skim ' + (gi + 1) + ' of ' + v.groups.size, [pinBtn()]), [skimChip('lg'), h('span', {}, g.title)], g.note, null),
-    h('div', { class: 'pa-also-list' }, ...g.members.slice(0, 400).map(id => { const n = v.nodes.get(id), rv = isReviewed(n);
+    h('div', { class: 'pa-also-list' }, ...g.members.map(id => { const n = v.nodes.get(id), rv = isReviewed(n);
       return h('div', { class: 'pa-ar compact' + (rv ? ' done' : '') + (ui.viewing === id ? ' viewing' : ''), 'data-id': id, title: n.path, onclick: () => openInDiff(id) },
         h('span', { class: 'pa-box' + (rv ? ' on' : ''), onclick: e => { e.stopPropagation(); toggleReviewed(id); } }, rv ? '✓' : ''),
-        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))); })),
-    g.members.length > 400 ? h('p', { class: 'pa-sub' }, '+' + (g.members.length - 400) + ' more') : '');
+        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))); })));
 }
 export function renderPanelFoot() {
   const v = S.view, it = v && v.source === 'claude' && !S.overview && (S.mode === 'guide' || WIDE) ? item(S.selected) : null;

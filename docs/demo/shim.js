@@ -55,7 +55,7 @@
   });
 
   // ---------- the AI helper: prepared answers, with a short pretend run ----------
-  const STEPS = ['Reading the diff (17 files)', 'Cloning acme/shop at 4f9c2e1 (read-only)', 'Reading src/payments/chargeService.ts', 'Following calls into idempotencyStore.ts and retry.ts', 'Grouping the changes into main ideas', 'Ordering files and writing checks', 'Checking risks'];
+  const STEPS = ['Reading the diff (' + D.diff.match(/^diff --git /gm).length + ' files)', 'Cloning acme/shop at 4f9c2e1 (read-only)', 'Reading src/payments/chargeService.ts', 'Following calls into idempotencyStore.ts and retry.ts', 'Grouping the changes into main ideas', 'Ordering files and writing checks', 'Checking risks'];
   function claudePort() {
     const msgL = [], discL = [], timers = new Map();
     const emit = m => setTimeout(() => msgL.forEach(l => l(m)), 0);
