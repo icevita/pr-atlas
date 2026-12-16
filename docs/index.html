@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PR Atlas: read big pull requests main ideas first</title>
-<meta name="description" content="AI writes more code than anyone can read. PR Atlas, a free open-source Chrome extension, shows the main ideas of any GitHub pull request or GitLab merge request first and the files to read in the order the code runs.">
-<meta property="og:title" content="PR Atlas: understand any pull request, main ideas first">
-<meta property="og:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
+<title>PR Atlas | Read large pull requests one change at a time</title>
+<meta name="description" content="Find where to start in a large PR. PR Atlas groups related edits, suggests a reading order and links to the exact lines in GitHub or GitLab.">
+<meta property="og:title" content="PR Atlas | Read large pull requests one change at a time">
+<meta property="og:description" content="Find where to start in a large PR. PR Atlas groups related edits, suggests a reading order and links to the exact lines in GitHub or GitLab.">
 <link rel="canonical" href="https://icevita.github.io/pr-atlas/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://icevita.github.io/pr-atlas/">
@@ -16,8 +16,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="PR Atlas: the main ideas of a pull request first, then the files in the order the code runs">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="PR Atlas: understand any pull request, main ideas first">
-<meta name="twitter:description" content="Know where to start, what order to read in, and what to skip. Free and open source.">
+<meta name="twitter:title" content="PR Atlas | Read large pull requests one change at a time">
+<meta name="twitter:description" content="Find where to start in a large PR. PR Atlas groups related edits, suggests a reading order and links to the exact lines in GitHub or GitLab.">
 <meta name="twitter:image" content="https://icevita.github.io/pr-atlas/img/og.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PR Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows, Chrome","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://icevita.github.io/pr-atlas/","downloadUrl":"https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc","license":"https://www.apache.org/licenses/LICENSE-2.0"}</script>
 <link rel="icon" href="img/icon.png">
@@ -89,12 +89,8 @@ h3{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
 .flow div{padding:0 18px 0 0;border-top:4px solid var(--line);padding-top:16px;margin-right:12px}
 .flow div:nth-child(1){border-color:var(--blue)}.flow div:nth-child(2){border-color:var(--vio)}.flow div:nth-child(3){border-color:var(--acc)}.flow div:nth-child(4){border-color:#22a06b}
 .flow p{margin:0;color:var(--mute);font-size:15px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:28px}
-.stats b{display:block;font-size:clamp(40px,5vw,64px);line-height:1;letter-spacing:-.03em;color:var(--acc2);font-weight:800}
-.stats p{margin:8px 0 0;color:var(--mute);max-width:26ch}
 .cap{max-width:1180px;margin:14px auto 0;font-size:14px;color:var(--mute)}
 .cap a{color:var(--mute)}
-.src{font-size:13px;color:var(--mute);margin:24px 0 0}
 .src a{color:var(--mute)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
 .two .card p{font-size:16px}
@@ -134,7 +130,7 @@ nav .btn{min-height:38px;padding:0 14px;font-size:14px}
 .trust{font-size:14px;color:var(--mute);margin:-4px 0 14px}
 .trust a{color:var(--mute)}
 kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;color:var(--ink);background:var(--card)}
-@media(max-width:900px){.stats,.two{grid-template-columns:minmax(0,1fr)}.facts{margin-top:28px;grid-template-columns:repeat(2,minmax(0,1fr))}.wide,.install,.oss .wrap{grid-template-columns:minmax(0,1fr)}.stop{grid-template-columns:44px minmax(0,1fr)}.stop .shot{grid-column:2;max-width:320px}.grid3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.oss .cta{justify-content:flex-start}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.facts{margin-top:28px;grid-template-columns:repeat(2,minmax(0,1fr))}.wide,.install,.oss .wrap{grid-template-columns:minmax(0,1fr)}.stop{grid-template-columns:44px minmax(0,1fr)}.stop .shot{grid-column:2;max-width:320px}.grid3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.oss .cta{justify-content:flex-start}}
 @media(max-width:600px){nav a.l{display:none}.flow{grid-template-columns:minmax(0,1fr)}.route{gap:40px}.stop{gap:16px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:600px){nav .btn:not(.p){display:none}}
@@ -157,12 +153,12 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
 
 <header class="band hero" id="top"><div class="wrap">
   <div class="hero-top">
-    <p class="eyebrow">Chrome extension for GitHub and GitLab pull requests</p>
-    <h1>AI writes the code. You still have to understand it.</h1>
-    <p class="lead">PR Atlas turns any pull request, even a 300-file one your agent wrote overnight, into a short reading plan: the main ideas first, then each idea's files in the order the code runs.</p>
+    <p class="eyebrow">Chrome extension for GitHub and GitLab</p>
+    <h1>Read large pull requests one change at a time.</h1>
+    <p class="lead">80 files changed. Where do you start? PR Atlas groups related edits, suggests which file to open first and takes you straight to the lines to read next.</p>
     <div class="cta">
       <a class="btn p" href="https://chromewebstore.google.com/detail/pr-atlas/dkhjlcnkihdmphcanbipoomphadcpilc">Add to Chrome, free</a>
-      <a class="btn" href="demo/">Try the live demo</a>
+      <a class="btn" href="demo/">Try a sample PR</a>
       <p class="cta-note">For Mac, Linux and Windows. Uses the Claude Code CLI you already have (Codex and Copilot CLI in beta). Open source, no account. <a href="#install">How to set up</a></p>
     </div>
   </div>
@@ -180,38 +176,25 @@ kbd{font:600 .9em "JetBrains Mono",ui-monospace,monospace;padding:1px 6px;border
   </div>
   <p class="cap">A real run on <a href="https://github.com/react/react/pull/18000">react/react #18000</a> (24 files). Claude found 3 main ideas in 73 seconds.</p>
   <ul class="facts under">
-    <li><b>Main ideas first</b>1 to 7 per PR, so you know what it does before you read a line</li>
-    <li><b>The right order</b>Files follow the code's flow, not the alphabet</li>
-    <li><b>Your AI, your computer</b>Claude Code (Codex and Copilot in beta), on the plan you already have. No server, no tracking</li>
-    <li><b>Not a review bot</b>It never comments, approves or decides for you. You stay the reviewer</li>
+    <li><b>Pick one change</b>See which files belong together, even across different folders.</li>
+    <li><b>Follow the code</b>Jump from an entry point to the implementation and its tests.</li>
+    <li><b>Decide what to skim</b>Review repeated edits, renames and generated files in a separate list.</li>
+    <li><b>Keep your place</b>Mark files as viewed in GitHub as you go.</li>
   </ul>
 </div>
 
 <section class="band alt" id="why"><div class="wrap">
-  <h2>Code got cheap. Understanding didn't.</h2>
-  <p class="lead">Agents and copilots produce pull requests faster than people can read them, and GitHub still shows them as a flat list, top to bottom, A to Z. The main idea is in there somewhere.</p>
-  <div class="stats">
-    <div><b>+154%</b><p>bigger pull requests on teams with high AI adoption</p></div>
-    <div><b>+91%</b><p>longer PR review time on those same teams</p></div>
-    <div><b>200–400</b><p>lines is about how much a person can review well in one sitting</p></div>
-  </div>
-  <p class="src">Sources: <a href="https://www.faros.ai/blog/ai-productivity-paradox-report-2025">Faros AI, AI Productivity Paradox Report 2025</a> (10,000+ developers, 1,255 teams); <a href="https://smartbear.com/learn/code-review/best-practices-for-peer-code-review/">SmartBear study of a Cisco team</a>.</p>
-</div></section>
-
-<section class="band" id="who"><div class="wrap">
-  <h2>Built for both ends of AI coding</h2>
+  <h2>Could a checkout retry charge someone twice?</h2>
+  <p class="lead">The sample PR touches 17 files. To answer one review question, you need to follow the same payment through several of them.</p>
   <div class="two">
-    <div class="card"><h3>Solo builders and vibe coders</h3><p>Your agent just changed 80 files. Before you merge, see what it actually did in three ideas, check the risky spots it flags, and skip the lockfile and the repeated renames. Handles huge PRs that would take an hour to scroll.</p></div>
-    <div class="card"><h3>Teams shipping to production</h3><p>Reviewers start at the entry point instead of file one, check what matters, and leave sharper comments. Share the guide on the PR so every reviewer gets it free, or let <a href="#teams">PR Atlas for Teams</a> make one in CI for every PR. Never through a PR Atlas server.</p></div>
+    <div class="card"><h3>Start with the request</h3><p>Open the checkout route. Where does the key that identifies a payment come from? Follow it into the charge service.</p></div>
+    <div class="card"><h3>Check the retry</h3><p>If the first request times out, does the next attempt reuse that key? Check the Stripe client and see which cases the tests cover.</p></div>
   </div>
-  <div class="not">
-    <h3>Not another AI reviewer bot</h3>
-    <p>Review bots leave comments on your PR and hope you read them. PR Atlas never approves, comments or decides for you. It gets you to real understanding faster, so the person who clicks Approve actually knows what's in it.</p>
-  </div>
+  <p><a class="btn" href="demo/">Explore the checkout PR</a></p>
 </div></section>
 
-<section class="band alt" id="review"><div class="wrap">
-  <h2>A route through any PR</h2>
+<section class="band" id="review"><div class="wrap">
+  <h2>How to read a large PR in GitHub</h2>
   <p class="lead">Screens from the same React PR. You still comment and approve in GitHub as usual; PR Atlas just tells you where to look next.</p>
   <div class="route">
     <div class="stop">
