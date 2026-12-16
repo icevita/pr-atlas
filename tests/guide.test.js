@@ -25,7 +25,7 @@ test('quick outline: every file is placed exactly once, supporting files go to S
   assert.equal(v.order.length, v.stepOf.size);
 });
 
-test('Claude guide: ideas, spots kept inside the changed lines, also-files, risks, the rest in "Other changes"', () => {
+test('Claude guide: ideas, spots kept inside the changed lines, also-files, risks, omitted files require individual review', () => {
   const atlas = {
     summary: 'Adds an API that saves.',
     ideas: [{ id: 'save', title: 'Save through the API', what: 'w', files: [
@@ -37,7 +37,9 @@ test('Claude guide: ideas, spots kept inside the changed lines, also-files, risk
   };
   const v = Guide.build(model, atlas);
   assert.equal(v.source, 'claude');
-  assert.equal(v.ideas.length, 1);
+  assert.equal(v.ideas.length, 2);
+  assert.equal(v.ideas[1].main, 1);
+  assert.equal(v.ideas[1].members[0], v.byPath.get('package-lock.json').id);
   const idea = v.ideas[0], node = p => v.byPath.get(p);
   assert.deepEqual(idea.members.map(id => v.nodes.get(id).path), ['src/api.ts', 'src/store.ts', 'src/util.ts']);
   assert.equal(idea.main, 2);
@@ -46,7 +48,7 @@ test('Claude guide: ideas, spots kept inside the changed lines, also-files, risk
   assert.ok(node('src/util.ts').quick);
   assert.deepEqual(node('src/store.ts').risks, [{ line: 1, note: 'r', high: true }]);
   const groups = [...v.groups.values()].map(g => [g.title, g.members.map(id => v.nodes.get(id).path)]);
-  assert.deepEqual(groups, [['Docs', ['README.md']], ['Other changes', ['package-lock.json']]]);
+  assert.deepEqual(groups, [['Docs', ['README.md']]]);
   const e = v.edges.find(x => x.from === node('src/api.ts').id && x.to === node('src/store.ts').id);
   assert.equal(e.short, 'save()'); assert.equal(e.why, 'stores it');
 });
@@ -88,4 +90,13 @@ test('flow: ideas that call into another idea say they build on it; before/after
   assert.deepEqual(orders.buildsOn, []);
   assert.equal(orders.before, 'POST answered 501');
   assert.equal(receipt.before, '', 'no after, so no before either');
+});
+
+test('saved guides with old fallback notes move omissions out of Skim', () => {
+  const v = Guide.build(model, {ideas:[{id:'a', files:[{path:'src/api.ts'}]}],
+    skim:[{title:'Other changes', note:'Not placed in a main idea. Usually safe to skim.', paths:['src/store.ts']}]});
+  const id = v.byPath.get('src/store.ts').id;
+  assert.equal(v.chapterOf.get(id).title, 'Files to check individually');
+  assert.equal(v.order.filter(x => x === id).length, 1);
+  assert.equal(v.groups.size, 0);
 });

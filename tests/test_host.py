@@ -1134,6 +1134,14 @@ class FastRun(unittest.TestCase):
         back = self.h.guide_to_ids(self.h.ids_to_paths({"ideas": [{"files": [{"f": 1}]}]}, files), files)
         self.assertEqual(back["ideas"][0]["files"][0]["f"], 1)
 
+    def test_job_keys_separate_presets_with_the_same_model_and_effort(self):
+        payload = dict(PAYLOAD, agent='codex', model='gpt-6.2-astra', effort='low')
+        key = lambda preset: self.h.job_key('atlas', dict(payload, preset=preset))
+        self.assertEqual(len({key('quick'), key('balanced'), key('custom')}), 3)
+        old = key('balanced')
+        self.h.CONFIG.write_text(json.dumps({'presets': {'codex': {'balanced': ['new-model', 'low']}}}))
+        self.assertNotEqual(key('balanced'), old)
+
     def test_presets_pick_model_effort_and_tools(self):
         r = self.h.resolve_preset
         self.assertEqual(r("claude", {"preset": "quick"})[3], False)

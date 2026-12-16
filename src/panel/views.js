@@ -305,7 +305,7 @@ function overview() {
   if (minor.length) box.append(h('div', { class: 'pa-label' }, 'Smaller changes'), ...minor.map(card));
   if (v.groups.size) {
     const files = [...v.groups.values()].reduce((a, g) => a + g.members.length, 0);
-    box.append(h('div', { class: 'pa-label' }, 'Skim', h('span', {}, files + ' low-risk file' + (files === 1 ? '' : 's'))));
+    box.append(h('div', { class: 'pa-label' }, 'Skim', h('span', {}, files + ' file' + (files === 1 ? '' : 's'))));
     for (const g of v.groups.values()) {
       const rv = isReviewed(g);
       box.append(h('button', { class: 'pa-gr' + (rv ? ' done' : '') + (WIDE && ui.shown === g.id ? ' cur' : ''), title: g.note || '', onclick: () => openItem(g.id) },

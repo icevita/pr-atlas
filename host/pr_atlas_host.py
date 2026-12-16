@@ -1383,7 +1383,7 @@ def validate(kind, data, payload=None):
                 skim.append({"title": g.get("title") or "Mechanical changes", "note": g.get("note", ""), "paths": paths})
         rest = [p for p in files if p not in seen]
         if rest:
-            skim.append({"title": "Other changes", "note": "Not placed in a main idea. Usually safe to skim.", "paths": rest})
+            skim.append({"title": "Other changes", "note": "Unclassified by the guide. Check these files individually.", "paths": rest})
         data["skim"] = skim
         risks, per = [], {}
         for r in data["risks"]:
@@ -1428,7 +1428,8 @@ def job_key(kind, payload):
     if pr.get("kind") == "gitlab":
         where = ["gitlab", pr.get("host")] + where
     src = json.dumps([kind] + where + [ hashlib.sha256(diff.encode()).hexdigest(),
-                      payload.get("focus"), payload.get("question"), payload.get("agent") or "claude", payload.get("model"), payload.get("effort"), payload.get("prevKey"), VERSION])
+                      payload.get("focus"), payload.get("question"), payload.get("agent") or "claude",
+                      resolve_preset(payload.get("agent") or "claude", payload), payload.get("prevKey"), VERSION])
     return hashlib.sha256(src.encode()).hexdigest()[:24]
 
 
