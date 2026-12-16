@@ -22,7 +22,9 @@ const INSTALL_CMD = INSTALL[OS].cmd;
 export const installWhere = INSTALL[OS].where;
 export const installDir = INSTALL[OS].dir;
 export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command-line tool; desktop apps alone don\'t add it.');
-export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, INSTALL_CMD), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
+// break the long URL only after a slash or before the pipe, never mid-word ("githubuserco / m")
+const cmdParts = () => INSTALL_CMD.split(/(?<=\/)|(?= \| )/).flatMap((t, i) => i ? [h('wbr'), t] : [t]);
+export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, ...cmdParts()), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
 // Ask Claude about a file: a modal, so the flow underneath never moves
 export function openAsk(n) {
   ui.askFor = n.path;
@@ -135,9 +137,12 @@ function gitlabField() {
 function agentField() {
   const have = S.claude.agents || {};
   if (S.claude.status !== 'ok') return '';
-  const s = h('select', { onchange: () => { S.settings.agent = s.value; saveSettings(); openSettings(); renderPanel(); } },
-    ...AGENTS.map(a => h('option', { value: a, selected: agent() === a, disabled: !have[a] }, AGENT_NAMES[a] + (have[a] ? '' : ' (not installed)'))));
+  const lock = S.claude.lock; // optional agent_lock in the helper's config.json; empty for almost everyone
+  const s = h('select', { disabled: !!lock, onchange: () => { S.settings.agent = s.value; saveSettings(); openSettings(); renderPanel(); } },
+    ...AGENTS.map(a => h('option', { value: a, selected: agent() === a, disabled: !have[a] || (lock && a !== lock) },
+      AGENT_NAMES[a] + (lock && a !== lock ? ' (turned off)' : have[a] ? '' : ' (not installed)'))));
   return h('div', { class: 'pa-field' }, h('label', {}, 'AI'), s,
+    lock ? h('p', { class: 'pa-sub' }, 'Locked to ' + AGENT_NAMES[lock] + ' by the helper’s config.json (agent_lock). Change it there, not here.') : '',
     h('p', { class: 'pa-sub' }, agent() === 'codex' ? 'Runs codex exec in a sandbox that can read only the PR checkout and its diff, with no network.'
       : agent() === 'copilot' ? 'Runs copilot -p with only its view, grep and glob tools, inside the PR checkout. Each run uses Copilot premium requests.'
         : 'Runs claude -p with only Read, Grep and Glob, inside the PR checkout.'));

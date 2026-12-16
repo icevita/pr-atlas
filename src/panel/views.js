@@ -271,8 +271,8 @@ function overview() {
   // the plan, in one line: what needs real attention and what can be skimmed
   const close = v.ideas.reduce((a, c) => a + c.main, 0), quick = v.ideas.reduce((a, c) => a + c.members.length - c.main, 0);
   const skim = [...v.groups.values()].reduce((a, g) => a + g.members.length, 0);
-  const bits = [h('b', {}, v.ideas.length + (v.ideas.length === 1 ? ' idea' : ' ideas')), close + ' file' + (close === 1 ? '' : 's') + ' to read closely'];
-  if (quick) bits.push(quick + ' to glance at'); if (skim) bits.push(skim + ' to skim');
+  const bits = [h('b', {}, v.ideas.length + (v.ideas.length === 1 ? ' idea' : ' ideas')), close.toLocaleString('en-US') + ' file' + (close === 1 ? '' : 's') + ' to read closely'];
+  if (quick) bits.push(quick.toLocaleString('en-US') + ' to glance at'); if (skim) bits.push(skim.toLocaleString('en-US') + ' to skim');
   box.append(h('p', { class: 'pa-plan' }, ...bits.flatMap((b, i) => i ? [' · ', b] : [b])));
   if (S.atlas?._meta?.repo === false && !S.cache.shared) box.append(h('div', { class: 'pa-limit', title: aiName() + ' could not clone the repository, so it saw only the changed lines. Ideas and risks may miss context from the rest of the code. Log in with gh (gh auth login) and re-run.' }, h('span', { class: 'pa-limit-k' }, 'Diff only'), aiName() + ' saw only the changed lines, not the repo. ', h('button', { class: 'pa-link-btn', onclick: () => runAtlas({ fresh: true }) }, 'Re-run')));
   const high = (S.atlas?.risks || []).filter(r => r.severity === 'high' && v.byPath.get(r.path)).slice(0, 2);
@@ -447,30 +447,16 @@ function alsoRow(id) {
     h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, newerMark(n), eyeTag(), n.risks.length ? h('span', { class: 'pa-ic-risk sm', title: n.risks.map(r => (r.line ? 'L' + r.line + ': ' : '') + r.note).join('\n') }, '⚠ ' + n.risks.length) : ''),
       h('span', { class: 'pa-ar-sum' }, n.alsoNote ? rich(n.alsoNote) : n.dir)));
 }
-// Preserve the visible range when a Viewed toggle re-renders the panel.
-const groupLimits = new WeakMap();
+// Every file of the group, however many: 2,000 compact rows draw in a few dozen ms, and a row left
+// out could not show which file GitHub has on screen.
 function groupView(g) {
   const v = S.view, gi = [...v.groups.keys()].indexOf(g.id);
-  const list = h('div', { class: 'pa-also-list' });
-  const more = h('button', { class: 'pa-btn', onclick: appendPage });
-  function appendPage(event) {
-    const start = list.childElementCount;
-    const end = event ? start + 200 : groupLimits.get(g) || 200;
-    groupLimits.set(g, end);
-    for (const id of g.members.slice(start, end)) {
-      const n = v.nodes.get(id), rv = isReviewed(n);
-      list.append(h('div', { class: 'pa-ar compact' + (rv ? ' done' : '') + (ui.viewing === id ? ' viewing' : ''), 'data-id': id, title: n.path, onclick: () => openInDiff(id) },
-        h('span', { class: 'pa-box' + (rv ? ' on' : ''), onclick: e => { e.stopPropagation(); toggleReviewed(id); } }, rv ? '✓' : ''),
-        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))));
-    }
-    const left = g.members.length - list.childElementCount;
-    more.hidden = !left;
-    more.textContent = 'Show next ' + Math.min(200, left) + ' files (' + left + ' remaining)';
-  }
-  appendPage();
   return h('div', { class: 'pa-iv' },
     ...ivHead(viewBar('Skim ' + (gi + 1) + ' of ' + v.groups.size, [pinBtn()]), [skimChip('lg'), h('span', {}, g.title)], g.note, null),
-    list, more);
+    h('div', { class: 'pa-also-list' }, ...g.members.map(id => { const n = v.nodes.get(id), rv = isReviewed(n);
+      return h('div', { class: 'pa-ar compact' + (rv ? ' done' : '') + (ui.viewing === id ? ' viewing' : ''), 'data-id': id, title: n.path, onclick: () => openInDiff(id) },
+        h('span', { class: 'pa-box' + (rv ? ' on' : ''), onclick: e => { e.stopPropagation(); toggleReviewed(id); } }, rv ? '✓' : ''),
+        h('span', { class: 'pa-ar-body' }, h('span', { class: 'pa-ar-name' }, n.label, eyeTag()), h('span', { class: 'pa-ar-sum' }, n.dir))); })));
 }
 export function renderPanelFoot() {
   const v = S.view, it = v && v.source === 'claude' && !S.overview && (S.mode === 'guide' || WIDE) ? item(S.selected) : null;

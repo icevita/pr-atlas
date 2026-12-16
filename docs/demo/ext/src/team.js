@@ -58,6 +58,7 @@ var Team = (() => {
       const idea = { id: txt(i.id, 40) || 'i' + (k + 1), title: txt(i.title, 300), what: txt(i.what, 600),
         points: (Array.isArray(i.points) ? i.points : []).filter(p => typeof p === 'string' && p.trim()).slice(0, 5).map(p => p.slice(0, 200)),
         why: txt(i.why, 400), core: i.core !== false, files: [], also: [] };
+      if (txt(i.before, 300).trim() && txt(i.after, 300).trim()) { idea.before = txt(i.before, 300); idea.after = txt(i.after, 300); }
       for (const f of Array.isArray(i.files) ? i.files : []) {
         if (!f || typeof f !== 'object') continue;
         const p = norm(f.path); if (!known.has(p) || seen.has(p)) continue;

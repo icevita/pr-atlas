@@ -9,6 +9,11 @@ export function watchTab(cb) {
   chrome.tabs.onUpdated.addListener((id, info) => { if (id === TAB && (info.url || info.status === 'complete')) refresh(); });
   refresh();
 }
+// the PR's latest commit, read by the page script ({ sha } or null)
+export async function tabHead() {
+  try { const r = await chrome.tabs.sendMessage(TAB, { type: 'head' }); if (r && !r.error) return r; } catch {}
+  return null;
+}
 export async function tabMeta() {
   try { const m = await chrome.tabs.sendMessage(TAB, { type: 'meta' }); if (m && m.title) return m; } catch {}
   const t = await chrome.tabs.get(TAB).catch(() => null);

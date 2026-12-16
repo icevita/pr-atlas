@@ -34,7 +34,7 @@
   const viewed = new Set();
 
   function draw() {
-    if (FILES.length === 17) { $('size').href = '?size=2000'; $('size').textContent = 'Try 2,000 files'; }
+    if (FILES.length === 17) { $('size').href = '?size=2000'; $('size').textContent = 'Try 2,000 files'; document.title = 'PR Atlas | Explore a 17-file sample PR'; }
     $('pr-title').textContent = D.title;
     $('pr-author').textContent = D.author;
     $('pr-branch').textContent = D.head;

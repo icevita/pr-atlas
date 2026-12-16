@@ -25,7 +25,9 @@ export const atlasJob = () => [...S.jobs.values()].find(j => isGuideJob(j) && j.
 export const AGENTS = ['claude', 'codex', 'copilot'];
 export const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot' };
 const AGENT_SHORT = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' };
+// The helper's config.json can lock it to one AI (agent_lock): then that is the only choice.
 export const agent = () => {
+  if (S.claude.lock && AGENTS.includes(S.claude.lock)) return S.claude.lock;
   const have = S.claude.agents, want = S.settings.agent;
   if (!have) return want || 'claude';
   return want && have[want] ? want : AGENTS.find(a => have[a]) || 'claude';
