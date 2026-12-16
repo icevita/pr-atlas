@@ -175,7 +175,7 @@ Know the tradeoffs: **the repository owner pays API prices for every run**, and 
 3. The AI returns a fixed JSON structure: summary, main ideas with files in flow order, what to check, code spots, skim groups and risks. The helper checks every changed file is accounted for.
 4. Results are cached per PR version, so reopening is free.
 
-It uses your existing subscription, not API billing. A typical run takes 1 to 5 minutes. Details are in the [user guide](docs/USER-GUIDE.md#how-it-works).
+It uses your existing subscription, not API billing. A typical run takes under a minute, and the first ideas show up while the rest is written. Details are in the [user guide](docs/USER-GUIDE.md#how-it-works).
 
 ## Privacy and safety
 

@@ -166,3 +166,56 @@ test('parseDiff: a file that became a symlink is one file, not two with the same
   assert.deepEqual(fs_.map(f => [f.path, f.status, f.add, f.del]), [['LICENSE', 'modified', 1, 2], ['a.js', 'modified', 1, 1]]);
   assert.deepEqual(fs_.map(f => f.id), ['f0', 'f1']);
 });
+
+// ---------- edits that do not change what runs ----------
+const tsFile = (p, minus, plus, ctx = ['  return x;']) => file(p, `@@ -1,${minus.length + ctx.length} +1,${plus.length + ctx.length} @@\n` + minus.map(l => '-' + l).join('\n') + '\n' + plus.map(l => '+' + l).join('\n') + '\n' + ctx.map(l => ' ' + l).join('\n') + '\n');
+const neutral = (minus, plus, p = 'src/a.tsx') => A.neutralEdit(A.parseDiff(tsFile(p, minus, plus))[0]);
+
+test('neutralEdit: type annotations, casts, generics, non-null and type imports are "types"', () => {
+  assert.equal(neutral(['const f = useCallback((e) => go(e.target.value), [go]);'], ['const f = useCallback((e: ChangeEvent<HTMLInputElement>) => go(e.target.value), [go]);']), 'types');
+  assert.equal(neutral(['const f = useCallback(', '  ({ target }) => set(target.value),'], ['const f = useCallback<NonNullable<Props["onChange"]>>(', '  ({ target }: { target: HTMLInputElement }) => set(target.value),']), 'types');
+  assert.equal(neutral(['const v = el.value;'], ['const v = (el as HTMLInputElement).value;']), 'types');
+  assert.equal(neutral(['go(ref.current.value);'], ['go(ref.current!.value);']), 'types');
+  assert.equal(neutral(["import { useState } from 'react';"], ["import { useState, ChangeEvent } from 'react';"]), 'types', 'a name used only in types is dropped by TypeScript');
+  assert.equal(neutral(['interface Props {'], ['export interface Props {']), 'types');
+  assert.equal(neutral(['  title?: string;'], ['  title?: string | null;']), 'types');
+  assert.equal(neutral(['const x = 1;'], ['const x: number = 1;']), 'types');
+  assert.equal(neutral(['function f(a) {'], ['function f(a: string): void {']), 'types');
+});
+test('neutralEdit: whitespace, comments and trailing commas are "format"', () => {
+  assert.equal(neutral(['go(a, b);'], ['go(', '  a,', '  b,', ');']), 'format');
+  assert.equal(neutral(['go(a); // old note'], ['go(a); // new note']), 'format');
+});
+test('neutralEdit: changes to what runs are never "types"', () => {
+  const runtime = [
+    [['set(target.value);'], ['set(Number(target.value));']],
+    [['set(localValue);'], ['set(+localValue);']],
+    [["sort: { field: '', direction: 'asc' },"], ["sort: { field: 'name', direction: 'asc' },"]],
+    [['const o = { a: b, c };'], ['const o = { a: x, c };']],
+    [['const o = { a, c };'], ['const o = { a: b, c };']],
+    [['const v = cond ? a : b;'], ['const v = cond ? a : c;']],
+    [['if (props.destination === "x") {'], ['if (props?.destination === "x") {']],
+    [['create({ id, show, type });'], ['create({ id, show });']],
+    [["import { useState } from 'react';"], ["import { useState, useMemo } from 'react';", 'const m = useMemo(() => 1, []);']],
+    [['go(a);'], ['go(a as any, b);']],
+    [['class A { constructor(x: T) {} }'], ['class A { constructor(private x: T) {} }']],
+    [['const { a: b = 1 } = o;'], ['const { a: c = 1 } = o;']],
+    [['x = a < b;'], ['x = a < c;']]
+  ];
+  for (const [m, p] of runtime) assert.equal(neutral(m, p), null, p.join(' '));
+  assert.equal(neutral(['go(a)'], ['go(a: string)'], 'src/a.js'), null, 'no type syntax in JavaScript files');
+});
+test('analyze: type-only files form one skim group, listed by number in the digest', () => {
+  const d = ['a', 'b', 'c'].map(n => tsFile(`src/${n}.ts`, [`const ${n} = (x) => x;`], [`const ${n} = (x: number) => x;`])).join('') +
+    tsFile('src/real.ts', ['set(v);'], ['set(Number(v));']);
+  const m = A.analyze({ diff: d });
+  const g = m.groups.find(g => g.kind === 'types');
+  assert.deepEqual(g.paths, ['src/a.ts', 'src/b.ts', 'src/c.ts']);
+  const dg = A.digest(m);
+  assert.match(dg, /#3 {2}src\/real\.ts/);
+  assert.doesNotMatch(dg, /#0 {2}src\/a\.ts/);
+  assert.match(dg, /files: #0-#2/);
+  const pf = A.payloadFields(m);
+  assert.equal(pf.files[0].neutral, 'types');
+  assert.equal(pf.groups.find(x => x.kind === 'types').paths.length, 3);
+});

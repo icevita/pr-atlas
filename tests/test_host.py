@@ -1089,5 +1089,150 @@ class InstallersAgree(unittest.TestCase):
                 self.assertIn(key, text, rel)
             self.assertIn("--configure", text, rel)
 
+DIFF2 = ("diff --git a/src/a.ts b/src/a.ts\nindex 1..2 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -10,4 +10,4 @@ function go() {\n"
+         "   const a = 1;\n-  set(v);\n+  set(Number(v));\n   return a;\n   // end\n"
+         "diff --git a/lock.json b/lock.json\nindex 1..2 100644\n--- a/lock.json\n+++ b/lock.json\n@@ -1 +1 @@\n-1\n+2\n")
+FAST = {"pr": {"owner": "o", "repo": "r", "number": 1}, "diff": DIFF2,
+        "files": [{"path": "src/a.ts", "status": "modified", "add": 1, "del": 1, "role": "logic"},
+                  {"path": "lock.json", "status": "modified", "add": 1, "del": 1, "role": "generated"}],
+        "groups": [{"id": "g1", "title": "Generated", "note": "", "paths": ["lock.json"]}]}
+
+
+class FastRun(unittest.TestCase):
+    """Presets, diff excerpts in the prompt, file numbers in the answer, and the partial guide."""
+    def setUp(self):
+        self.h = load()
+
+    def test_excerpt_keeps_new_line_numbers_and_marks_removed_lines(self):
+        e = self.h.excerpt(self.h.diff_parts(DIFF2)[0], 2000)
+        self.assertIn("@@ function go() {", e)
+        self.assertIn("  11+ set(Number(v));", e)
+        self.assertIn("    - set(v);", e)
+        self.assertIn("  10  const a = 1;", e)
+        self.assertNotIn("// end", e, "one line of context only")
+        self.assertIn("more lines", self.h.excerpt(self.h.diff_parts(DIFF2)[0], 30))
+
+    def test_excerpts_skip_grouped_files_but_sample_each_group(self):
+        text, left, samples = self.h.excerpts(FAST)
+        self.assertIn("### #0 src/a.ts", text)
+        self.assertNotIn("lock.json", text)
+        self.assertEqual(left, [])
+        self.assertIn("g1 sample: #1 lock.json", samples)
+        text, left, _ = self.h.excerpts(FAST, budget=10)
+        self.assertEqual((text, left), ("", [0]))
+
+    def test_numbers_in_the_answer_become_paths(self):
+        files = FAST["files"]
+        data = {"ideas": [{"files": [{"f": 0}, {"f": "#1"}, {"f": 9}], "also": [{"f": "0"}]}], "risks": [{"f": True}],
+                "edges": [{"from": 0, "to": "src/x.ts"}], "skim": [{"title": "t", "files": [1, 7]}]}
+        d = self.h.ids_to_paths(data, files)
+        self.assertEqual([f["path"] for f in d["ideas"][0]["files"]], ["src/a.ts", "lock.json", None])
+        self.assertEqual(d["ideas"][0]["also"][0]["path"], "src/a.ts")
+        self.assertIsNone(d["risks"][0]["path"])
+        self.assertEqual((d["edges"][0]["from"], d["edges"][0]["to"]), ("src/a.ts", "src/x.ts"))
+        self.assertEqual(d["skim"][0]["paths"], ["lock.json"])
+        back = self.h.guide_to_ids(self.h.ids_to_paths({"ideas": [{"files": [{"f": 1}]}]}, files), files)
+        self.assertEqual(back["ideas"][0]["files"][0]["f"], 1)
+
+    def test_presets_pick_model_effort_and_tools(self):
+        r = self.h.resolve_preset
+        self.assertEqual(r("claude", {"preset": "quick"})[3], False)
+        self.assertEqual(r("claude", {"preset": "balanced"})[:3], ("balanced",) + self.h.PRESETS["claude"]["balanced"])
+        self.assertEqual(r("codex", {"preset": "deep", "model": "x", "effort": "low"})[1:3], self.h.PRESETS["codex"]["deep"])
+        self.assertEqual(r("claude", {"preset": "custom", "model": "opus", "effort": "high"}), ("custom", "opus", "high", True))
+        self.assertEqual(r("claude", {"model": "sonnet"}), ("", "sonnet", None, True), "older panels send no preset")
+        self.assertEqual(r("claude", {"preset": "fast", "model": "--x"}), ("", None, None, True))
+        self.h.CONFIG.write_text(json.dumps({"presets": {"claude": {"balanced": ["opus", "low"]}}}))
+        self.assertEqual(r("claude", {"preset": "balanced"})[1:3], ("opus", "low"))
+
+    def test_prompt_carries_the_excerpts_and_no_tools_in_quick(self):
+        d = Path(tempfile.mkdtemp())
+        p = self.h.build_prompt("atlas", FAST, d, False, "claude", tools=False, preset="quick")
+        self.assertIn("set(Number(v));", p)
+        self.assertIn("You have no tools", p)
+        self.assertNotIn("files/NNNN.diff", p)
+        self.assertIn("Refer to changed files by their number", p)
+        p = self.h.build_prompt("atlas", FAST, d, True, "claude", tools=True, preset="balanced")
+        self.assertIn("files/NNNN.diff", p)
+        self.assertIn("Most PRs need 0-8 lookups", p)
+
+    def test_panel_shows_the_same_presets_the_helper_runs(self):
+        js = (Path(HOST).parent.parent / "src" / "panel" / "state.js").read_text()
+        js = js[js.index("export const PRESETS"):]
+        for agent, presets in self.h.PRESETS.items():
+            line = re.search(r"\n  %s: \{(.*)\}" % agent, js).group(1)
+            for name, (model, effort) in presets.items():
+                self.assertIn("%s: ['%s', '%s']" % (name, model, effort), line, agent + " " + name)
+
+    def test_preset_model_not_offered_falls_back_to_the_cli_default(self):
+        h = self.h
+        h.which = lambda name, env: "/usr/bin/" + name
+        h.prepare_checkout = lambda *a: (Path(tempfile.mkdtemp()), "a" * 40)
+        h.tighten = lambda *a, **k: None
+        h.progress = lambda job, text, partial=None: None
+        seen = []
+
+        def runner(exe, prompt, cwd, read_dirs, model, effort, env, job, **kw):
+            seen.append(model)
+            if model:
+                raise RuntimeError("The model 'gpt-6.2-astra' does not exist or you do not have access to it.")
+            return json.dumps({"summary": "s", "ideas": [{"title": "t", "files": [{"f": 0}]}]}), {"turns": 1}
+        h.AGENT_RUNNERS["codex"] = runner
+        h.run_agent("atlas", dict(FAST, agent="codex", preset="balanced"), "j")
+        self.assertEqual(seen, ["gpt-6.2-astra", None])
+        seen.clear()
+        with self.assertRaises(RuntimeError):
+            h.run_agent("atlas", dict(FAST, agent="codex", preset="custom", model="gpt-x"), "j")
+        self.assertEqual(seen, ["gpt-x"], "a model you chose yourself is never swapped")
+
+    def test_json_written_twice_or_with_a_note_after_it(self):
+        x = self.h.extract_json('{"summary": "draft", "ideas": []}\n{"summary": "final", "ideas": [1]}\nDone {see above}.')
+        self.assertEqual(x["summary"], "final")
+        with self.assertRaises(RuntimeError):
+            self.h.extract_json('{"summary": "x", "ideas": [}')
+
+    def test_partial_guide_has_only_complete_ideas(self):
+        text = '{"summary": "Adds \\"x\\"", "order": "a", "ideas": [{"id": "i1", "title": "T {", "files": [{"f": 0}]}, {"id": "i2", "tit'
+        g = self.h.partial_guide(text)
+        self.assertEqual(g["summary"], 'Adds "x"')
+        self.assertEqual([i["id"] for i in g["ideas"]], ["i1"])
+        self.assertIsNone(self.h.partial_guide('{"summary": "x"'))
+
+    def test_quick_run_has_no_checkout_and_no_tools(self):
+        h = self.h
+        h.which = lambda name, env: "/usr/bin/" + name
+        h.claude_flags = lambda c, e: "--tools --add-dir --restricted --setting-sources --settings --strict-mcp-config"
+        h.prepare_checkout = lambda *a: self.fail("Quick reads only the diff")
+        h.tighten = lambda *a, **k: None
+        h.progress = lambda job, text, partial=None: None
+        calls = []
+
+        def popen(cmd, cwd=None, **kw):
+            calls.append((cmd, cwd))
+            return FakeProc({"summary": "s", "ideas": [{"title": "t", "files": [{"f": 0}]}]})
+        h.subprocess.Popen = popen
+        data = h.run_agent("atlas", dict(FAST, preset="quick"), "j")
+        cmd = calls[-1][0]
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertIn("Read", cmd[cmd.index("--disallowedTools"):])
+        self.assertIn("--model=" + h.PRESETS["claude"]["quick"][0], cmd)
+        self.assertEqual(data["ideas"][0]["files"][0]["path"], "src/a.ts")
+        self.assertFalse(data["_meta"]["repo"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "the ChatGPT app bundle is macOS only")
+    def test_codex_prefers_the_newest_of_path_and_the_chatgpt_app(self):
+        h = self.h
+        d = Path(tempfile.mkdtemp())
+        old, app = d / "bin" / "codex", d / "app" / "codex"
+        for p, v in ((old, "0.30.0"), (app, "0.178.0-alpha.5")):
+            p.parent.mkdir(parents=True)
+            p.write_text("#!/bin/sh\necho codex-cli %s\n" % v)
+            p.chmod(0o755)
+        h.CODEX_BUNDLES = [str(app)]
+        env = dict(os.environ, PATH=str(old.parent) + os.pathsep + "/usr/bin:/bin")
+        self.assertEqual(h.which("codex", env), str(app))
+        self.assertEqual(h.which("codex", dict(env, PATH="/usr/bin:/bin")), str(app), "found without PATH")
+
+
 if __name__ == "__main__":
     unittest.main()

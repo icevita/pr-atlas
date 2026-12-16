@@ -63,8 +63,9 @@ jobs:
 | `agent` | `claude` | `claude` (Claude Code), `codex` (OpenAI Codex, beta) or `copilot` (GitHub Copilot CLI, beta) |
 | `openai-api-key` | | OpenAI API key, for `agent: codex` |
 | `copilot-token` | | For `agent: copilot`: a fine-grained token with only the Copilot Requests permission. It is kept separate from the token that posts the comment, so the AI never holds a token that can write to your repository |
-| `model` | CLI default | For example `sonnet` or `opus` for Claude Code |
-| `effort` | CLI default | `low`, `medium`, `high`, `xhigh` or `max`, where the CLI supports it |
+| `preset` | `balanced` | `quick`, `balanced` or `deep`: PR Atlas picks the model and effort for the agent (for Claude Code: Sonnet low without a repository lookup, Sonnet medium, Opus medium). Ignored when `model` or `effort` is set |
+| `model` | from `preset` | For example `sonnet` or `opus` for Claude Code |
+| `effort` | from `preset` | `low`, `medium`, `high`, `xhigh` or `max`, where the CLI supports it |
 | `min-files` | `5` | Skip smaller PRs; they are easy to read without a guide |
 | `skip-drafts` | `true` | Wait until a draft is marked ready for review |
 | `update` | `true` | On new commits, update the previous guide instead of starting over: cheaper, and the ideas stay where reviewers left them |
@@ -85,7 +86,7 @@ include:
   - remote: https://raw.githubusercontent.com/icevita/pr-atlas/v3.15.0/ci/gitlab/pr-atlas.yml
 ```
 
-The job runs on merge request pipelines, next to your tests (it never blocks them), and is allowed to fail. Set `PR_ATLAS_AGENT: codex` with a `CODEX_API_KEY` variable to use Codex instead. Other variables: `PR_ATLAS_MODEL`, `PR_ATLAS_EFFORT`, `PR_ATLAS_MIN_FILES`, `PR_ATLAS_SKIP_DRAFTS`, `PR_ATLAS_UPDATE`.
+The job runs on merge request pipelines, next to your tests (it never blocks them), and is allowed to fail. Set `PR_ATLAS_AGENT: codex` with a `CODEX_API_KEY` variable to use Codex instead. Other variables: `PR_ATLAS_PRESET`, `PR_ATLAS_MODEL`, `PR_ATLAS_EFFORT`, `PR_ATLAS_MIN_FILES`, `PR_ATLAS_SKIP_DRAFTS`, `PR_ATLAS_UPDATE`.
 
 ## What it costs
 

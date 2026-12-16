@@ -14,6 +14,7 @@ from the CI runner.
 
 Python 3.8+ standard library only. Environment (set by the action / template):
   PR_ATLAS_AGENT        claude | codex | copilot (default claude)
+  PR_ATLAS_PRESET       quick | balanced | deep (default balanced; ignored when PR_ATLAS_MODEL or PR_ATLAS_EFFORT is set)
   PR_ATLAS_MODEL        optional model name;  PR_ATLAS_EFFORT  optional low|medium|high|xhigh|max
   PR_ATLAS_MIN_FILES    skip PRs with fewer changed files (default 5)
   PR_ATLAS_SKIP_DRAFTS  true|false (default true)
@@ -383,8 +384,10 @@ def analyze(site, state, h):
 
     model = (os.environ.get("PR_ATLAS_MODEL") or "").strip() or None
     effort = (os.environ.get("PR_ATLAS_EFFORT") or "").strip() or None
+    preset = (os.environ.get("PR_ATLAS_PRESET") or "").strip().lower()
+    preset = "custom" if model or effort else preset if preset in h.PRESET_NAMES else "balanced"
     payload = {"pr": site.pr_info(), "diff": diff, "files": o["files"], "groups": o["groups"], "digest": o["digest"],
-               "agent": agent, "model": model, "effort": effort}
+               "agent": agent, "model": model, "effort": effort, "preset": preset}
     payload.update(extra)
     h.prepare_checkout = lambda pr, job, env: (str(ws), site.head)  # the job's own checkout, already at the PR head
     say("%s is reading %d files (%s)…" % (h.AGENT_NAMES[agent], nfiles, "update" if kind == "update" else "new guide"))

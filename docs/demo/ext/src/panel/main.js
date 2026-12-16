@@ -60,7 +60,7 @@ export async function load(force = false) {
   const pr = currentPR();
   if (!pr) return;
   if (!force && S.pr && S.pr.key === pr.key && S.model) return;
-  S.pr = pr; S.loading = true; S.error = null; S.model = null; if (S.meta?.key !== pr.key) S.meta = null; S.view = null; S.atlas = null; S.selected = null; S.overview = true; S.atlasError = null; S.ghv = {}; S.ghPrId = null;
+  S.pr = pr; S.loading = true; S.error = null; S.model = null; if (S.meta?.key !== pr.key) S.meta = null; S.view = null; S.atlas = null; S.draft = null; S.selected = null; S.overview = true; S.atlasError = null; S.ghv = {}; S.ghPrId = null;
   ui.ovMore = false; ui.ivMore = null; ui.riskOpen = null; // what was opened by hand belongs to the previous PR
   touchPR(pr.key);
   renderAll();
@@ -160,7 +160,7 @@ function analyzeOffThread(diff) {
   return new Promise((resolve, reject) => { workerJobs.set(id, { resolve, reject }); worker.postMessage({ id, diff }); });
 }
 export function rebuild() {
-  const v = S.view = Guide.build(S.model, S.atlas);
+  const v = S.view = Guide.build(S.model, S.atlas || S.draft || null);
   if (!S.selected && S.savedSel) { const n = v.byPath.get(S.savedSel) || v.groups.get(S.savedSel); if (n) S.selected = n.groupId || n.id; }
   if (!S.selected || !v.stepOf.has(S.selected)) S.selected = v.order.find(id => !isReviewed(item(id))) || v.order[0] || null;
   indexFragments();
