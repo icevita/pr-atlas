@@ -149,6 +149,9 @@ def placement(data):
     return close, glance, skim
 
 
+GENERIC_STEMS = {"index", "table", "components", "helpers", "utils", "types", "app", "constants", "footer", "string"}
+
+
 def words(data, path):
     """What the guide says about one file: its own notes, its risks, and its idea when the idea names it."""
     out, name = [], path.split("/")[-1].lower()
@@ -156,8 +159,11 @@ def words(data, path):
         mine = [f for f in i["files"] if f["path"] == path] + [a for a in i.get("also") or [] if a["path"] == path]
         for f in mine:
             out += [f.get("summary", ""), f.get("check", ""), f.get("gist", "")] + [s.get("note", "") for s in f.get("spots") or []]
-        idea = [i.get("what", ""), i.get("before", ""), i.get("after", "")] + list(i.get("points") or [])
-        out += [t for t in idea if name.split(".")[0] in t.lower()]
+        # idea text counts only when it names this file distinctly: "index" or "table" would credit other files
+        stem = name.split(".")[0]
+        if stem not in GENERIC_STEMS:
+            idea = [i.get("what", ""), i.get("before", ""), i.get("after", "")] + list(i.get("points") or [])
+            out += [t for t in idea if stem in t.lower()]
     out += [r.get("note", "") for r in data.get("risks") or [] if r["path"] == path]
     return "\n".join(out)
 
