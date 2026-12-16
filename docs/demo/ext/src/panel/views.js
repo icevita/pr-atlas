@@ -180,6 +180,7 @@ function quickOutline() {
 function expectLine(withCost) {
   const e = estimate();
   if (!e) return 'Usually 2 to 5 minutes.';
+  if (e.bigger) return 'This PR is much bigger than the ones you have run before, so it may take 5 minutes or more.';
   return 'Likely about ' + fmtDur(e.seconds) + (withCost && e.usd != null ? ' and ' + fmtUsd(e.usd) + ' at API prices' : '') + ', based on ' + (e.similar ? 'your last runs on PRs this size.' : 'your last runs.');
 }
 export function logItems(job) { const l = job.log.slice(-5); return l.map((t, i) => h('li', { class: i === l.length - 1 ? 'now' : '' }, t)); }
