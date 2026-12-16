@@ -150,7 +150,7 @@ function agentField() {
 const PRESET_HELP = {
   quick: 'Reads only the diff: no copy of the repository, so it starts at once even on a repository it has never cloned. Good for a first look.',
   balanced: 'Reads the diff and looks up code in the repository when it needs to. The best mix of speed and quality.',
-  deep: 'Thinks longer and checks more of the repository. About twice as long; for risky or complex changes.',
+  deep: 'Thinks longer and checks more of the repository before it reports a risk. Two to four times as long; for risky or complex changes.',
   custom: 'You pick the model and the reasoning effort.'
 };
 function speedField(sel) {

@@ -1187,7 +1187,7 @@ class FastRun(unittest.TestCase):
             return json.dumps({"summary": "s", "ideas": [{"title": "t", "files": [{"f": 0}]}]}), {"turns": 1}
         h.AGENT_RUNNERS["codex"] = runner
         h.run_agent("atlas", dict(FAST, agent="codex", preset="balanced"), "j")
-        self.assertEqual(seen, ["gpt-6.2-astra", None])
+        self.assertEqual(seen, [self.h.PRESETS["codex"]["balanced"][0], None])
         seen.clear()
         with self.assertRaises(RuntimeError):
             h.run_agent("atlas", dict(FAST, agent="codex", preset="custom", model="gpt-x"), "j")

@@ -39,7 +39,7 @@ export const agentModel = (a = agent()) => a === 'claude' ? (S.settings.model ||
 // model and effort each preset uses (helper 3.18+); these are the same values, for older helpers and the settings text.
 export const PRESETS = {
   claude: { quick: ['sonnet', 'low'], balanced: ['sonnet', 'medium'], deep: ['opus', 'medium'] },
-  codex: { quick: ['gpt-6.2-astra', 'low'], balanced: ['gpt-6.2-astra', 'low'], deep: ['gpt-6.2-astra', 'medium'] },
+  codex: { quick: ['gpt-6.2-astra', 'low'], balanced: ['gpt-6.3-astra', 'low'], deep: ['gpt-6.3-astra', 'medium'] },
   copilot: { quick: ['', 'low'], balanced: ['', 'medium'], deep: ['', 'high'] }
 };
 export const PRESET_NAMES = { quick: 'Quick', balanced: 'Balanced', deep: 'Deep', custom: 'Custom' };

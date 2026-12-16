@@ -577,5 +577,17 @@
   "head": "d8480cc7c0e521a5983c0fc4d8c56ad0e4d99f1e",
   "base": "66af61580eb76bd4cc566bd3bb120c45f0e20deb",
   "files": 47
+ },
+ "n8n-47588": {
+  "pr": {
+   "owner": "n8n-io",
+   "repo": "n8n",
+   "number": 47588
+  },
+  "title": "refactor(engine): Decide the failure of an execution only from the execution row",
+  "head": "88e98b381377a40d17714580799d219c458016ed",
+  "base": "6ec88d8acf1b283ce48bae1e231d482612d197c1",
+  "files": 17,
+  "note": "A refactor (merged by squash); the head is the PR branch commit."
  }
 }

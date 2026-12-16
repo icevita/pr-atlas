@@ -30,11 +30,11 @@ With more than one installed, pick in Settings → **AI**. Results are saved per
 
 **Speed and depth** (Settings → AI) picks the model and reasoning effort for you. The panel always shows what a run used, for example "Claude (Sonnet · low)".
 
-| Preset | Claude Code | Codex | What it does | 432-file Kibana PR (measured) |
+| Preset | Claude Code | Codex | What it does | Measured (432-file / 47-file / 17-file PR) |
 |---|---|---|---|---|
-| **Quick** | Sonnet · low | GPT-6.2 Astra · low | Reads only the diff; no copy of the repository, so it starts at once even on a repository it has never cloned | Claude 22 s |
-| **Balanced** (default) | Sonnet · medium | GPT-6.2 Astra · low | Reads the diff and looks up unchanged code when it needs to | Claude 26 s, Codex 49 s |
-| **Deep** | Opus · medium | GPT-6.2 Astra · medium | Thinks longer and checks more of the repository | Claude 74 s, Codex 73 s |
+| **Quick** | Sonnet · low | GPT-6.2 Astra · low | Reads only the diff; no copy of the repository, so it starts at once even on a repository it has never cloned | Claude 22–32 s / 27–30 s / 15 s; Codex 52 s / 52 s / 33 s |
+| **Balanced** (default) | Sonnet · medium | GPT-6.3 Astra · low | Reads the diff and looks up unchanged code when it needs to | Claude 26–27 s / 29–30 s / 14–17 s; Codex 104–117 s / 91–97 s / 37–39 s |
+| **Deep** | Opus · medium | GPT-6.3 Astra · medium | Thinks longer and checks more of the repository before it reports a risk | Claude 120 s / 70 s / 40 s; Codex 119 s / 96 s |
 
 GitHub Copilot CLI uses its own default model with low, medium or high effort.
 

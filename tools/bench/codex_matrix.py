@@ -6,11 +6,6 @@ from pathlib import Path
 import bench
 
 CASES = json.loads((bench.HERE / 'cases.json').read_text())
-CASES['n8n-47588'] = dict(
-    pr=dict(owner='n8n-io', repo='n8n', number=47588),
-    title='refactor(engine): Decide the failure of an execution only from the execution row',
-    head='88e98b381377a40d17714580799d219c458016ed',
-    base='6ec88d8acf1b283ce48bae1e231d482612d197c1', files=17)
 SKIP = set()
 CONFIGS = [('gpt-6.2-astra','low'), ('gpt-6.2-astra','medium'),
            ('gpt-6.3-astra','low'), ('gpt-6.3-astra','medium'), ('gpt-6.2-sol','medium')]

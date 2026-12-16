@@ -615,7 +615,7 @@ def ranges(ids):
 # Chosen from benchmarks on a 432-file and a medium PR (tools/bench): see docs/USER-GUIDE.md.
 PRESETS = {
     "claude": {"quick": ("sonnet", "low"), "balanced": ("sonnet", "medium"), "deep": ("opus", "medium")},
-    "codex": {"quick": ("gpt-6.2-astra", "low"), "balanced": ("gpt-6.2-astra", "low"), "deep": ("gpt-6.2-astra", "medium")},
+    "codex": {"quick": ("gpt-6.2-astra", "low"), "balanced": ("gpt-6.3-astra", "low"), "deep": ("gpt-6.3-astra", "medium")},
     "copilot": {"quick": ("", "low"), "balanced": ("", "medium"), "deep": ("", "high")},
 }
 PRESET_NAMES = ("quick", "balanced", "deep")

@@ -64,9 +64,13 @@ def checkout(case, host):
     if not (wt / ".git").exists():
         env = host.env_for_tools()
         wt2, head = host.prepare_checkout(dict(pr, kind="github"), None, env)
-        if head != case["head"]:
-            raise RuntimeError("The PR head moved to %s; pin a new head in cases.json" % head)
-        wt = wt2
+        if head != case["head"]:  # the PR moved on (or was squash merged): check out the pinned commit itself
+            repo = host.CACHE / "repos" / slug
+            safe = ["-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "filter.lfs.process=", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.required=false"]
+            subprocess.run(["git", *safe, "-C", str(repo), "fetch", "--quiet", "--filter=blob:none", "origin", case["head"]], check=True)
+            subprocess.run(["git", *safe, "-C", str(repo), "worktree", "add", "--detach", "--quiet", str(wt), case["head"]], check=True)
+        else:
+            wt = wt2
     if git(wt, "rev-parse", "HEAD").strip() != case["head"]:
         raise RuntimeError("Unexpected checkout at " + str(wt))
     return wt

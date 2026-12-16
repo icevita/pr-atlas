@@ -1,9 +1,13 @@
 # Speed and quality benchmarks (16 Dec 2026)
 
-Measured with `tools/bench/bench.py` on a Mac Studio, one run at a time, subscription sign-in only
-(Claude Code 2.1.337 on a Max plan; the Codex 0.178.0-alpha.5 that ships with the ChatGPT app, signed in with
-ChatGPT). "Before" is 3.17.1 (`gh/main` 2792801); "after" is this branch. Every number is one run, so expect
-some run-to-run spread (see Haiku below).
+Measured with `tools/bench/bench.py` and `tools/bench/codex_matrix.py` on a Mac Studio, one run at a time,
+subscription sign-in only (Claude Code 2.1.337 on a Max plan; the Codex 0.178.0-alpha.5 that ships with the
+ChatGPT app, signed in with ChatGPT). "Before" is 3.17.1 (`gh/main` 2792801); "after" is this branch.
+
+Round 1 ran every configuration once. A review (by Codex) pointed out that one run is not enough, that the
+keyword score is not proof of a correct explanation, that Deep had not been run with its own instructions,
+and that GPT-6.3 Astra was not tested. Round 2 fixes all four: three runs per configuration on three PRs,
+a hand-graded audit of the must-catch changes, Deep with its real instructions, and GPT-6.3 Astra.
 
 ## Cases
 
@@ -15,16 +19,106 @@ some run-to-run spread (see Haiku below).
   `valueAsNumber` in the EQL footer, `iNames.join(',')`, sort validation in two ML tables, and others listed in
   `cases.json`).
 - **n8n-io/n8n#47722** (47 files, head `d8480cc`): "Add credential causes to the Won't execute filter", a
-  backend + frontend business-logic change. Judged by reading the diff and checking the guides' claims in the code.
+  backend + frontend business-logic change.
+- **n8n-io/n8n#47588** (17 files, head `88e98b3`): "Decide the failure of an execution only from the execution
+  row", a backend refactor.
 
-## Kibana #182344 (432 files)
+## Recommended defaults (round 2)
+
+| Preset | Claude Code | Codex |
+|---|---|---|
+| Quick (diff only, no checkout) | Sonnet · low | GPT-6.2 Astra · low |
+| Balanced (default) | Sonnet · medium | **GPT-6.3 Astra · low** (was 6.2 Astra low in round 1) |
+| Deep | Opus · medium | **GPT-6.3 Astra · medium** (was 6.2 Astra medium) |
+
+- Claude Balanced stays Sonnet medium: three runs on each PR were fast and steady, and it was right on 10 to 12
+  of the 13 must-catch changes by hand. Opus with the Deep instructions was the most accurate (13 of 13, and
+  the only run that worked out that the dropped `query` in the search bar was already a no-op), at 2 to 4 times
+  the time.
+- Codex Balanced moves to GPT-6.3 Astra low. It is about twice as slow as 6.2 Astra low, but it never left a
+  file unclassified, read 30 of 34 runtime changes every time (6.2: 25 or 26), and was right on 13 of 13 in the
+  hand-graded run (6.2: 8, with 2 missed outright). Quality comes first; 6.2 Astra low stays as Quick.
+- Codex Deep (6.3 Astra medium with the Deep instructions) was not measurably better than 6.3 Astra low in the
+  one run it had. It is the preset for "think longer", not a proven upgrade.
+- GPT-6.2 Sol medium was as slow as 6.3 Astra and less accurate. Haiku and Luna were left out in round 1.
+
+## Round 2: speed, three runs each (seconds, min to max)
+
+| Config | Kibana 432 files | n8n 47 files | n8n refactor 17 files | First idea (Claude) |
+|---|---|---|---|---|
+| Claude Quick: Sonnet · low, no tools | 22 / 29 / 32 | 28 / 30 / 27 | 15 (1 run) | 12 to 17 s on Kibana, 12 to 14 s on n8n |
+| **Claude Balanced: Sonnet · medium** | 26 / 27 / 26 | 29 / 30 / 30 | 17 / 15 / 14 | 14 to 18 s on Kibana, 9 to 12 s on n8n |
+| Claude Deep: Opus · medium, Deep instructions | 120 (1 run) | 70 (1 run) | 40 (1 run) | 90 / 48 / 31 s |
+| Codex: GPT-6.2 Astra · low (Quick) | 52 to 61 | 55 to 63 | 32 to 35 | no partial output |
+| Codex: GPT-6.2 Astra · medium | 62 to 67 | 69 to 74 | 34 to 36 | |
+| **Codex Balanced: GPT-6.3 Astra · low** | 104 to 117 | 91 to 97 | 37 to 39 | |
+| Codex: GPT-6.3 Astra · medium | 108 to 123 | 91 to 98 | 40 to 41 | |
+| Codex Deep: GPT-6.3 Astra · medium, Deep instructions | 119 (1 run) | 96 (1 run) | | |
+| Codex: GPT-6.2 Sol · medium | 111 to 117 | 90 to 93 | 36 to 43 | |
+
+## Round 2: quality on Kibana
+
+Automatic columns are per run (three runs). "Unclassified" is files the guide left out, which 3.17 showed
+as "Usually safe to skim" and this branch now shows as "Files to check individually". The keyword score now
+only credits text about the file itself (round 1 also credited idea text that mentioned a generic name such as
+"index" or "table", which over-counted Codex 6.2 Astra by one).
+
+| Config | Runtime files read (of 34) | Unclassified files | Must-catch, keyword (of 13) | Must-catch, graded by hand: right / vague / wrong / missed |
+|---|---|---|---|---|
+| Claude Sonnet · medium | 34, 34, 34 | 0, 0, 0 | 13, 13, 12 | run 1: 10 / 2 / 1 / 0 |
+| Claude Sonnet · low, no tools | 24, 34, 34 | 14, 0, 0 | 10, 12, 13 | run 1: 9 / 1 / 2 / 1 |
+| Claude Opus · medium, Deep | 34 | 0 | 13 | 13 / 0 / 0 / 0 |
+| Claude Fable 5.2 (round 1, for reference) | 31 | 0 | 13 | 13 / 0 / 0 / 0 |
+| Codex 6.2 Astra · low | 26, 25, 25 | 10, 8, 7 | 10, 10, 9 | run 2: 8 / 3 / 0 / 2 |
+| Codex 6.2 Astra · medium | 24, 28, 25 | 10, 3, 6 | 8, 10, 9 | |
+| Codex 6.3 Astra · low | 30, 30, 30 | 0, 0, 0 | 12, 11, 10 | run 2: 13 / 0 / 0 / 0 |
+| Codex 6.3 Astra · medium | 30, 29, 30 | 0, 0, 0 | 10, 10, 11 | run 2: 13 / 0 / 0 / 0 (some terse) |
+| Codex 6.2 Sol · medium | 28, 29, 26 | 1, 0, 3 | 13, 11, 11 | run 2: 10 / 3 / 0 / 0 |
+
+Hand grading: "right" means the note states the behaviour change correctly (for example that a cleared snooze
+field becomes 0 because `Number('')` is 0, or that the EQL callback still gets the string while local state
+gets `NaN`). Wrong claims seen: Sonnet saying a cleared snooze field is "ignored" (2 of 4 Sonnet runs checked
+get it right), some Sonnet runs and the round-1 Opus run saying the EQL footer sends `NaN` to `onOptionsChange` (it
+sends the string). Several guides flag `timelineType` being dropped as a risk although the callee never reads it.
+
+n8n has no compiled ground truth. All configurations cover its three layers (provider and SQL, per-cause counts,
+callout UI); 6.3 Astra and Claude Balanced leave no file unclassified, while 6.2 Astra left up to 10. Spot-checked
+claims (the `UNION ALL` helper throws on a shared parameter name; the folder branch skips per-cause counts;
+credential slots without an id are not matched) hold in the code.
+
+## Targets
+
+| Target | Result |
+|---|---|
+| Local overview under 1 s | 55 to 180 ms |
+| 50 files in 10 to 20 s | Claude: first idea at 9 to 12 s, full guide 29 to 30 s. Codex Balanced: 91 to 97 s. Not met for full guides. |
+| 100 files in 20 to 40 s | Not measured on its own PR. |
+| 432 files in 45 to 90 s | Claude Balanced 26 to 27 s (met). Codex Balanced 104 to 117 s (not met; 6.2 Astra low meets it at 52 to 61 s with less accuracy, which is why it is Quick). |
+
+## Fixes from the review
+
+- Quick and Balanced Codex used the same model and effort, and the cache key ignored the preset, so one could
+  reuse the other's result. The key now includes the resolved preset (and a config override).
+- Files a guide leaves out were shown under "Other changes: Usually safe to skim". They now get their own
+  "Files to check individually" step, also for guides saved by older versions.
+- The benchmark scorer no longer credits idea text that only mentions a generic file name.
+
+## Limitations
+
+- Deep has one run per PR; Claude Quick on the refactor has one run.
+- Hand grading covers one run per configuration on Kibana.
+- Codex prints nothing until it is done, so its runs show no partial guide; only Claude Code streams ideas.
+- Type-only detection is for TypeScript; format-only detection covers JS and TS.
+- The Copilot CLI presets were not benchmarked.
+
+## Round 1: Kibana #182344 (432 files), one run each
 
 Columns: total seconds; seconds until the first idea is on screen (Claude streams ideas; Codex has no
 partial output); tool calls; tokens; files the guide asks to read closely / glance at / skim; how many of the
 34 runtime-changing files are outside Skim; how many of the 13 must-catch behaviour changes the guide names
 outside Skim.
 
-| Run | Model · effort | Seconds | First idea | Tool calls | Input (+cached) | Output | Close/glance/skim | Ideas | Runtime files read | Must-catch named |
+| Run | Model · effort | Seconds | First idea | Tool calls | Input (+cached) | Output | Close/glance/skim | Ideas | Runtime files read | Must-catch named (old scorer) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | before, saved baseline | Fable 5.2 · default | 320 | | 83 turns | 827k | 38k | 28/19/385 | 6 | 27/34 | 12/13 |
 | before, saved baseline | Fable 5.2 · default | 274 | | 50 turns | 386k | 33k | 18/25/389 | 3 | 20/34 | 8/13 |
@@ -54,7 +148,7 @@ Local work: the static analysis of the 432-file diff takes 70 to 140 ms, and the
 any AI starts. The digest sent to the AI went from 71 KB to 11 KB, and the whole prompt (digest + the
 changed lines of the 34 files that need reading + one sample per group) is about 35k tokens.
 
-## n8n #47722 (47 files)
+## Round 1: n8n #47722 (47 files), one run each
 
 | Run | Model · effort | Seconds | First idea | Tool calls | Input (+cached) | Output | Close/glance/skim | Ideas | Risks |
 |---|---|---|---|---|---|---|---|---|---|
@@ -73,7 +167,7 @@ shared parameter name; the list service does skip per-cause counts on the folder
 list never asks for folders with this filter on, which the guides' "risk" leaves out); credential slots
 without an id are not matched by the credential queries (the PR itself mentions this gap).
 
-## What the guides got right and wrong (Kibana)
+## Round 1 notes (Kibana)
 
 - Before: every fast configuration put almost all 34 runtime changes into Skim with the 398 type-only files.
   Sonnet saw 2 to 5 of them, Haiku 2 to 6; Codex 4 to 9. Only Fable found most of them, and took 4.5 to 5.5
@@ -88,32 +182,3 @@ without an id are not matched by the credential queries (the PR itself mentions 
   it, so that is a false alarm (they word it as a question). No guide invented files or lines; the helper
   rejects any line that is not in the diff.
 
-## Recommended defaults
-
-| Preset | Claude Code | Codex | Why |
-|---|---|---|---|
-| Quick | Sonnet · low, no tools, no checkout | GPT-6.2 Astra · low, no tools | Starts at once on a repo it has never cloned. Haiku was not chosen: on the same prompt it once spent 17k tokens thinking (92 s) and once wrote a single idea. Luna missed most behaviour changes. |
-| Balanced (default) | Sonnet · medium | GPT-6.2 Astra · low | Best quality per second on both PRs. Sonnet medium was no slower than low here and named all 13 must-catch changes. Astra low beat Sol low and Luna on quality and speed. |
-| Deep | Opus · medium | GPT-6.2 Astra · medium | Looks up callers in the repository (9 lookups on Kibana) and marks more risks. Fable at its default effort scored as well in 72 s, but is not on every plan; pick it under Custom. |
-
-If a plan or CLI version does not offer a preset's model, the helper says so and runs the CLI's default model
-once instead (a model chosen under Custom is never swapped).
-
-## Targets
-
-| Target | Result |
-|---|---|
-| Local overview under 1 s | 70 to 140 ms on 432 files |
-| 50 files in 10 to 20 s | Claude: first idea after 9 s, full guide 29 s (Quick 28 s). Codex: 52 to 56 s. Not met for the full guide: the prompt carries every changed line of all 47 files (68k tokens), and writing the guide takes the rest. |
-| 100 files in 20 to 40 s | Not measured on its own PR; the 47-file and 432-file runs bracket it at about 26 to 30 s for Claude. |
-| 432 files in 45 to 90 s | Claude Balanced 26 s, Deep 74 s; Codex Balanced 49 s, Deep 73 s. Met. |
-
-## Limitations
-
-- One run per configuration. Run-to-run spread is real (Haiku no tools: 92 s with 17k thinking tokens).
-- Codex prints nothing until it is done, so its runs show no partial guide; only Claude Code streams ideas.
-- Type-only detection is for TypeScript (`.ts`, `.tsx`, `.mts`, `.cts`); format-only detection covers JS and TS.
-  Other languages still go to the AI with their full excerpts.
-- The excerpt budget is 120k characters (about 30k tokens). On PRs with more changed lines than that, the
-  most important files get excerpts and the rest are read from the per-file diffs as before.
-- The Copilot CLI presets were not benchmarked (no Copilot plan here); they only set its effort.
