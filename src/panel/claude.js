@@ -1,6 +1,6 @@
 // The local Claude Code helper, reached through background.js (native messaging): status, jobs, finding the
 // main ideas, updating a guide for new commits, sharing it on the PR, explanations, diagrams, cost estimates.
-import { A, S, TAB, agent, agentModel, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, ui } from './state.js';
+import { A, S, TAB, agent, aiFull, aiName, atlasJob, isGitHub, isGuideJob, isIdeasAtlas, preset, presetRun, ui } from './state.js';
 import { OS, closeModal, fmtElapsed, h, median, modalOpen, showModal, toast } from './dom.js';
 import { put, saveCache, staleInfo } from './store.js';
 import { logItems, renderAll, renderPanel } from './views.js';
@@ -11,7 +11,7 @@ import { rebuild } from './main.js';
 function adoptAtlas(atlas, { stale = null, diffKey = null, fps = null, shared = null } = {}) {
   const keep = S.cache.diffKey === S.model.key ? S.cache : {};
   S.cache = { diffKey: stale ? diffKey : S.model.key, fps: stale ? fps : S.fps, flow: keep.flow || {}, seq: keep.seq || {}, explain: keep.explain || {}, atlas, shared };
-  S.atlas = atlas; S.stale = stale;
+  S.atlas = atlas; S.stale = stale; S.draft = null;
   saveCache();
   S.selected = null; S.overview = true; rebuild(); renderAll(true);
 }
@@ -56,7 +56,14 @@ function onPortMessage(msg) {
     renderJobs(); if (S.view) renderPanel(); return;
   }
   const job = S.jobs.get(msg.id); if (!job) return;
-  if (msg.type === 'progress') { job.progress = msg.text; job.log.push(msg.text); renderJobs(); refreshJobViews(job); }
+  if (msg.type === 'progress') {
+    job.progress = msg.text; job.log.push(msg.text);
+    // the first ideas while the AI still writes the rest: the reviewer can start reading at once
+    if (msg.partial && job.kind === 'atlas' && job.prKey === S.pr?.key && job.diffKey === S.model?.key && !isIdeasAtlas(S.atlas) && isIdeasAtlas(msg.partial)) {
+      S.draft = msg.partial; rebuild(); renderAll();
+    }
+    renderJobs(); refreshJobViews(job);
+  }
   else if (msg.type === 'result') { S.jobs.delete(msg.id); job.resolve(msg); renderJobs(); }
   else if (msg.type === 'error') { S.jobs.delete(msg.id); job.reject(new Error(msg.message)); renderJobs(); if (isGuideJob(job) && S.view) renderPanel(); }
 }
@@ -80,18 +87,20 @@ async function checkClaudeNow(force) {
   const p = getPort();
   const res = await new Promise(resolve => { pending.set('status', resolve); p.postMessage({ type: 'status' }); setTimeout(() => resolve({ ok: false, error: 'No answer from the PR Atlas helper.' }), 15000); });
   S.claude = res.ok ? { status: 'ok', version: res.version, agents: res.agents || { claude: res.version || '?' }, host: res.host || '', gh: !!res.gh,
-    lock: res.lock || '', selfUpdate: res.selfUpdate !== false, restricted: !!res.restricted } : { status: 'missing', error: res.error };
+    lock: res.lock || '', selfUpdate: res.selfUpdate !== false, restricted: !!res.restricted, presets: res.presets || null } : { status: 'missing', error: res.error };
   return S.claude;
 }
 function basePayload() {
-  const m = S.model;
+  const m = S.model, p = preset(), [model, effort] = presetRun(agent(), p);
+  const f = A.payloadFields ? A.payloadFields(m) : null; // files, groups and digest exactly as CI and the benchmarks send them
   return {
     pr: { kind: S.pr.kind || 'github', host: S.pr.host || 'github.com', owner: S.pr.owner, repo: S.pr.repo, number: S.pr.number, url: S.pr.root, title: S.meta?.title || '', body: S.meta?.body || '' },
     diff: S.diff.length > 6e6 ? S.diff.slice(0, 6e6) : S.diff,
-    files: m.files.map(f => ({ path: f.path, status: f.status, add: f.add, del: f.del, role: f.role })),
-    groups: (m.groups || []).map(g => ({ id: g.id, title: g.title, note: g.note, paths: g.paths })),
+    files: f ? f.files : m.files.map(f => ({ path: f.path, status: f.status, add: f.add, del: f.del, role: f.role })),
+    groups: f ? f.groups : (m.groups || []).map(g => ({ id: g.id, title: g.title, note: g.note, paths: g.paths })),
     digest: S.digest,
-    agent: agent(), model: agentModel(), effort: S.settings.effort || ''
+    // helpers before 3.18 ignore preset and use the model and effort it stands for
+    agent: agent(), preset: p, model, effort
   };
 }
 async function startJob(kind, extra, title, quiet) {
@@ -108,6 +117,7 @@ async function startJob(kind, extra, title, quiet) {
 }
 export function cancelJob(j) {
   port?.postMessage({ type: 'cancel', id: j.id }); S.jobs.delete(j.id); j.reject(new Error('cancelled'));
+  dropDraft();
   if (isGuideJob(j)) S.autoStopped = S.pr?.key;
   renderJobs(); if (S.view) renderPanel();
 }
@@ -133,10 +143,13 @@ export async function runAtlas({ fresh = false, auto = false } = {}) {
     recordRun(res); adoptAtlas(res.data);
     // no toast: the source line already says when and how long
   } catch (e) {
+    dropDraft();
     if (e.message !== 'no-claude' && e.message !== 'cancelled') { S.atlasError = e.message; if (isIdeasAtlas(S.atlas)) toast(aiName() + ': ' + e.message, 8000); }
     if (S.view) renderPanel();
   }
 }
+// a run that stopped before the end leaves no half guide behind
+function dropDraft() { if (S.draft) { S.draft = null; if (S.model) { rebuild(); renderAll(); } } }
 // Claude runs on its own when the panel opens on a PR (setting), once per diff; results are cached by the helper too.
 // It never starts from just visiting GitHub.
 export const AUTO_MIN_FILES = 10;
@@ -275,14 +288,15 @@ async function doShare(btn) {
 function recordRun(res) {
   const u = res.data?._meta?.usage; if (!u || res.meta?.cached) return;
   const st = S.model.stats;
-  S.runs = [...(S.runs || []), { at: Date.now(), files: st.files, lines: st.add + st.del, usd: typeof u.usd === 'number' ? u.usd : null, seconds: res.data._meta.seconds || Math.round((u.ms || 0) / 1000) }].slice(-40);
+  S.runs = [...(S.runs || []), { at: Date.now(), files: st.files, lines: st.add + st.del, usd: typeof u.usd === 'number' ? u.usd : null, seconds: res.data._meta.seconds || Math.round((u.ms || 0) / 1000), preset: u.preset || '' }].slice(-40);
   put({ 'pa:runs': S.runs });
 }
-// A run's size: changed lines, plus a share for each file, since the AI opens files one by one and a
-// 432-file PR takes minutes even when each file changes by a line or two.
+// A run's size: changed lines, plus a share for each file (each adds a digest line and an excerpt).
 const runSize = r => (r.lines || 0) + 10 * (r.files || 0);
 export function estimate() {
-  const runs = (S.runs || []).filter(r => r.seconds > 0), st = S.model.stats, size = runSize({ lines: st.add + st.del, files: st.files });
+  const all = (S.runs || []).filter(r => r.seconds > 0), same = all.filter(r => r.preset === preset());
+  // runs from before presets (3.17 and older) read file by file and took minutes: they would overstate the wait
+  const runs = same.length ? same : all.filter(r => r.preset), st = S.model.stats, size = runSize({ lines: st.add + st.del, files: st.files });
   if (!runs.length) return null;
   const near = runs.filter(r => runSize(r) >= size / 2.5 && runSize(r) <= size * 2.5);
   // much bigger than anything run before: the median of small PRs would promise seconds for a job that takes minutes

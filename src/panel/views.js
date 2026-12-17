@@ -1,7 +1,7 @@
 // The guide: overview (summary, ideas, skim groups), one idea as a flow of files with their code spots
 // (stepEl, snippet in full screen), skim groups, the footer button, and the "now on screen in GitHub" chip.
 // Clicking never re-renders a list (nav.js moves the highlight), so the panel never jumps under the cursor.
-import { S, WIDE, aiFull, aiName, atlasJob, isGitHub, isReviewed, item, pinned, site, ui, wrapCode } from './state.js';
+import { PRESET_NAMES, S, WIDE, aiFull, aiName, atlasJob, isGitHub, isReviewed, item, modelName, pinned, preset, runLabel, site, ui, wrapCode } from './state.js';
 import { OS, ago, copyText, fmtDur, fmtElapsed, fmtUsd, h, kbd, logo, svgIcon, toast } from './dom.js';
 import { saveSettings } from './store.js';
 import { rich } from './richtext.js';
@@ -48,16 +48,18 @@ const ideaDone = ch => ch.members.filter(id => isReviewed(item(id))).length;
 function sourceLine() {
   if (globalThis.PA_DEMO_VERSION) return h('div', { class: 'pa-src' }, 'Prepared sample guide · No live AI analysis');
   const m = S.atlas?._meta || {}, job = atlasJob();
-  if (job) return h('div', { class: 'pa-src busy' }, h('span', { class: 'pa-spin' }), h('span', { class: 'pa-cs-prog' }, 'Re-analyzing: ' + (job.progress || 'starting…')), h('button', { class: 'pa-link-btn', onclick: () => cancelJob(job) }, 'Stop'));
+  if (job) return h('div', { class: 'pa-src busy' }, h('span', { class: 'pa-spin' }), h('span', { class: 'pa-cs-prog' }, (S.draft && !S.atlas ? 'Still writing the guide: ' : 'Re-analyzing: ') + (job.progress || 'starting…')), h('button', { class: 'pa-link-btn', onclick: () => cancelJob(job) }, 'Stop'));
   const where = m.repo === false ? 'only the diff (the repo could not be cloned)' : 'a full checkout' + (m.head ? ' at ' + String(m.head).slice(0, 7) : '');
   const u = m.usage || {}, old = !(m.prompt >= 2);
   const bits = [m.generatedAt ? ago(m.generatedAt * 1000) : '', m.seconds ? fmtDur(m.seconds) : '', typeof u.usd === 'number' ? fmtUsd(u.usd) : ''].filter(Boolean);
   const tip = [typeof u.usd === 'number' ? 'Cost at API prices, as reported by Claude Code. On a Claude subscription it counts toward your usage limits instead.' : '',
     u.premium != null ? u.premium + ' Copilot premium request' + (u.premium === 1 ? '' : 's') : '',
-    u.turns ? u.turns + ' steps · ' + Math.round((u.in || 0) / 1000) + 'k tokens read · ' + Math.round((u.out || 0) / 1000) + 'k written' : '', u.model ? 'Model: ' + u.model : '',
+    u.turns ? u.turns + ' steps' + (u.tools != null ? ' · ' + u.tools + ' file lookups' : '') + ' · ' + Math.round((u.in || 0) / 1000) + 'k tokens read' + (u.cached ? ' (' + Math.round(u.cached / 1000) + 'k from cache)' : '') + ' · ' + Math.round((u.out || 0) / 1000) + 'k written' : '',
+    u.model || u.requested ? 'Model: ' + (u.model || u.requested) + (u.effort ? ' · ' + u.effort + ' effort' : '') + (u.preset && PRESET_NAMES[u.preset] ? ' · ' + PRESET_NAMES[u.preset] : '') : '',
     u.tightened ? u.tightened + ' long notes shortened by a quick second pass' : ''].filter(Boolean).join('\n');
   const sh = S.cache.shared;
-  const lead = sh ? (sh.ci ? 'Team guide · made in CI with ' + sh.ci : 'Shared by ' + (sh.by ? '@' + sh.by : 'a teammate') + (sh.byAuthor ? ' (the PR’s author)' : '')) + (sh.at ? ' · ' + ago(Date.parse(sh.at)) : '') : aiName(u.agent || 'claude') + ' read ' + where + (bits.length ? ' · ' + bits.join(' · ') : '');
+  const used = modelName(String(u.model || u.requested || '').split(',')[0].trim()) + (u.effort ? ' · ' + u.effort : '');
+  const lead = sh ? (sh.ci ? 'Team guide · made in CI with ' + sh.ci : 'Shared by ' + (sh.by ? '@' + sh.by : 'a teammate') + (sh.byAuthor ? ' (the PR’s author)' : '')) + (sh.at ? ' · ' + ago(Date.parse(sh.at)) : '') : aiName(u.agent || 'claude') + (used ? ' (' + used + ')' : '') + ' read ' + (m.repo === false && u.preset === 'quick' ? 'the diff' : where) + (bits.length ? ' · ' + bits.join(' · ') : '');
   return h('div', { class: 'pa-src-wrap' },
     h('div', { class: 'pa-src' + (old ? ' warn' : ''), title: sh && sh.ci ? TEAMS + ': this repository’s CI made this guide with its own AI key and posted it on the PR. Nothing ran on your computer.' : tip }, svgIcon('spark'),
       h('span', { class: 'pa-grow' }, lead, sh && sh.url ? [' · ', h('a', { href: sh.url, target: '_blank', rel: 'noopener', class: 'pa-ref' }, 'comment')] : '', old && !sh ? '. Made with an older prompt: re-run for shorter, sharper notes.' : ''),
@@ -125,7 +127,7 @@ function preAnalysis() {
     box.append(h('div', { class: 'pa-card busy' },
       h('div', { class: 'pa-pre-head' }, h('span', { class: 'pa-spin lg' }),
         h('div', {}, h('h3', {}, aiName() + ' is reading this PR'),
-          h('p', { class: 'pa-sub' }, S.model.stats.files + ' files · ', h('span', { class: 'pa-job-time', 'data-start': job.started }, fmtElapsed(job.started))))),
+          h('p', { class: 'pa-sub' }, S.model.stats.files + ' files · ' + PRESET_NAMES[preset()] + ': ' + runLabel() + ' · ', h('span', { class: 'pa-job-time', 'data-start': job.started }, fmtElapsed(job.started))))),
       h('ul', { class: 'pa-log', 'aria-live': 'polite' }, ...logItems(job)),
       h('p', { class: 'pa-sub' }, expectLine() + ' It keeps going if you close the panel, and the result is saved.'),
       h('button', { class: 'pa-btn sm', onclick: () => cancelJob(job) }, 'Stop')));
@@ -150,7 +152,8 @@ function preAnalysis() {
   const groups = S.model.groups || [], mech = groups.reduce((a, g) => a + g.paths.length, 0);
   if (mech && (job || S.claude.status === 'ok') && !S.atlasError) box.append(h('p', { class: 'pa-pre-note' }, mech + ' of ' + S.model.stats.files + ' files look mechanical (' + groupKinds(groups) + '). They will go to Skim.'));
   // no AI answer yet and none coming: show the quick outline (no AI) the docs promise, so the PR is never a blank page
-  if (!job && !S.sharedOld && S.claude.status !== 'checking' && S.claude.status !== 'unknown' && (S.claude.status !== 'ok' || S.atlasError)) box.append(quickOutline());
+  // and while the AI reads: something to start with until its first ideas arrive
+  if (!S.sharedOld && S.claude.status !== 'checking' && S.claude.status !== 'unknown' && (job || S.claude.status !== 'ok' || S.atlasError)) box.append(quickOutline());
   return box;
 }
 // "same edit in 4 files; same edit in 4 files" reads like a bug: count repeats instead
@@ -179,8 +182,8 @@ function quickOutline() {
 }
 function expectLine(withCost) {
   const e = estimate();
-  if (!e) return 'Usually 2 to 5 minutes.';
-  if (e.bigger) return 'This PR is much bigger than the ones you have run before, so it may take 5 minutes or more.';
+  if (!e) return { quick: 'Usually under a minute.', balanced: 'Usually under a minute.', deep: 'Usually 1 to 2 minutes.' }[preset()] || 'Usually 1 to 5 minutes, depending on the model.';
+  if (e.bigger) return 'This PR is much bigger than the ones you have run before, so it may take a few minutes.';
   return 'Likely about ' + fmtDur(e.seconds) + (withCost && e.usd != null ? ' and ' + fmtUsd(e.usd) + ' at API prices' : '') + ', based on ' + (e.similar ? 'your last runs on PRs this size.' : 'your last runs.');
 }
 export function logItems(job) { const l = job.log.slice(-5); return l.map((t, i) => h('li', { class: i === l.length - 1 ? 'now' : '' }, t)); }
@@ -302,7 +305,7 @@ function overview() {
   if (minor.length) box.append(h('div', { class: 'pa-label' }, 'Smaller changes'), ...minor.map(card));
   if (v.groups.size) {
     const files = [...v.groups.values()].reduce((a, g) => a + g.members.length, 0);
-    box.append(h('div', { class: 'pa-label' }, 'Skim', h('span', {}, files + ' low-risk file' + (files === 1 ? '' : 's'))));
+    box.append(h('div', { class: 'pa-label' }, 'Skim', h('span', {}, files + ' file' + (files === 1 ? '' : 's'))));
     for (const g of v.groups.values()) {
       const rv = isReviewed(g);
       box.append(h('button', { class: 'pa-gr' + (rv ? ' done' : '') + (WIDE && ui.shown === g.id ? ' cur' : ''), title: g.note || '', onclick: () => openItem(g.id) },

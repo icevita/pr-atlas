@@ -1,5 +1,5 @@
 // Modals: find a file, keyboard help, settings, connecting Claude Code, and asking Claude about a file.
-import { AGENTS, AGENT_NAMES, S, agent, aiFull, aiName, pinned, site, syncOn, ui, wrapCode } from './state.js';
+import { AGENTS, AGENT_NAMES, PRESET_NAMES, S, agent, aiFull, aiName, pinned, preset, runLabel, site, syncOn, ui, wrapCode } from './state.js';
 import { ALT_SHIFT, CMD_KEY, OS, closeModal, copyText, fmtUsd, h, kbd, logo, median, showModal, svgIcon, toast } from './dom.js';
 import { saveCache, saveSettings } from './store.js';
 import { renderMarkdown } from './richtext.js';
@@ -21,7 +21,7 @@ export const INSTALL = {
 const INSTALL_CMD = INSTALL[OS].cmd;
 export const installWhere = INSTALL[OS].where;
 export const installDir = INSTALL[OS].dir;
-export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command-line tool; desktop apps alone don\'t add it.');
+export const claudeStep = () => h('li', {}, 'Make sure one of these is installed and signed in: Claude Code (', h('code', {}, 'claude'), '), Codex (', h('code', {}, 'codex'), ') or GitHub Copilot CLI (', h('code', {}, 'copilot'), '). PR Atlas runs the command-line tool; desktop apps alone don\'t add it, except the ChatGPT app on a Mac, whose Codex is found automatically.');
 // break the long URL only after a slash or before the pipe, never mid-word ("githubuserco / m")
 const cmdParts = () => INSTALL_CMD.split(/(?<=\/)|(?= \| )/).flatMap((t, i) => i ? [h('wbr'), t] : [t]);
 export const installCmd = () => h('div', { class: 'pa-cmd' }, h('code', {}, ...cmdParts()), h('button', { class: 'pa-icon', title: 'Copy', onclick: () => { copyText(INSTALL_CMD); toast('Command copied'); } }, svgIcon('copy')));
@@ -92,6 +92,7 @@ export function openSettings() {
   showModal(h('div', { class: 'pa-settings pa-settings-main' }, h('h3', {}, 'Settings'),
     h('div', { class: 'pa-field' }, h('label', {}, 'AI connection'), status, h('button', { class: 'pa-btn ghost', onclick: () => { checkClaude(true).then(openSettings); } }, 'Re-check')),
     agentField(),
+    speedField(sel),
     updateField(() => { if (ui.modal.querySelector('.pa-settings-main')) openSettings(); }),
     h('div', { class: 'pa-field' }, h('label', {}, 'When you open PR Atlas on a PR'),
       (() => { const s = h('select', { onchange: () => { S.settings.autoRun = s.value; saveSettings(); } },
@@ -103,8 +104,6 @@ export function openSettings() {
       h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: wrapCode(), onchange: e => { S.settings.wrap = e.target.checked; saveSettings(); renderPanel(); } }), 'Wrap long code lines in full screen'),
       h('label', { class: 'pa-check' }, h('input', { type: 'checkbox', checked: syncOn(), onchange: e => { S.settings.syncViewed = e.target.checked; saveSettings(); if (e.target.checked) syncViewed(); } }), 'Sync ✓ with ' + site() + '’s “Viewed” checkbox (both ways)')),
     gitlabField(),
-    h('div', { class: 'pa-field' }, h('label', {}, 'Model'), agent() === 'claude' ? sel('model', [['', 'Claude Code default'], ['opus', 'Opus (deepest)'], ['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)']]) : modelInput()),
-    h('div', { class: 'pa-field' }, h('label', {}, 'Effort'), sel('effort', [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])),
     h('div', { class: 'pa-field' }, h('label', {}, 'Saved results'), h('button', { class: 'pa-btn ghost', onclick: () => { S.cache = { diffKey: S.model.key, flow: {}, seq: {}, explain: {} }; S.atlas = null; saveCache(); rebuild(); renderAll(); closeModal(); toast('Cleared AI results for this PR'); } }, 'Clear AI results for this PR'))));
 }
 // Self-hosted GitLab servers: Chrome asks you to allow PR Atlas on each one (github.com and gitlab.com are built in)
@@ -146,6 +145,23 @@ function agentField() {
     h('p', { class: 'pa-sub' }, agent() === 'codex' ? 'Runs codex exec in a sandbox that can read only the PR checkout and its diff, with no network.'
       : agent() === 'copilot' ? 'Runs copilot -p with only its view, grep and glob tools, inside the PR checkout. Each run uses Copilot premium requests.'
         : 'Runs claude -p with only Read, Grep and Glob, inside the PR checkout.'));
+}
+// Quick / Balanced / Deep pick a model and effort per AI; Custom shows the two choices themselves.
+const PRESET_HELP = {
+  quick: 'Reads only the diff: no copy of the repository, so it starts at once even on a repository it has never cloned. Good for a first look.',
+  balanced: 'Reads the diff and looks up code in the repository when it needs to. The best mix of speed and quality.',
+  deep: 'Thinks longer and checks more of the repository before it reports a risk. Two to four times as long; for risky or complex changes.',
+  custom: 'You pick the model and the reasoning effort.'
+};
+function speedField(sel) {
+  const p = preset();
+  const s = h('select', { onchange: () => { S.settings.preset = s.value; saveSettings(); openSettings(); } },
+    ...['quick', 'balanced', 'deep', 'custom'].map(k => h('option', { value: k, selected: p === k }, PRESET_NAMES[k] + (k === 'balanced' ? ' (recommended)' : ''))));
+  const custom = p !== 'custom' ? [] : [
+    h('label', { class: 'pa-sub-label' }, 'Model'), agent() === 'claude' ? sel('model', [['', 'Your Claude Code default'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]) : modelInput(),
+    h('label', { class: 'pa-sub-label' }, 'Reasoning effort'), sel('effort', [['', 'Not set (the AI’s own default)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])];
+  return h('div', { class: 'pa-field' }, h('label', {}, 'Speed and depth'), s,
+    h('p', { class: 'pa-sub' }, h('b', {}, 'Uses ' + runLabel(agent(), p) + '. '), PRESET_HELP[p]), ...custom);
 }
 function modelInput() {
   const a = agent();

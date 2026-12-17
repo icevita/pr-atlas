@@ -102,9 +102,14 @@ var Guide = (() => {
       }
       edges = [...pairs.values()];
       rawGroups = (atlas.skim || []).map(g => ({ title: g.title, note: g.note || '', paths: (g.paths || []).map(norm) }));
+      // Older helpers also put omitted files in this catch-all. Never present them as low risk.
+      const omitted = rawGroups.filter(g => g.title === 'Other changes' && /^(Not placed in|Not part of|Unclassified by)/.test(g.note));
+      rawGroups = rawGroups.filter(g => !omitted.includes(g));
       const placed = new Set([...chapters.flatMap(c => c.members), ...rawGroups.flatMap(g => g.paths.map(p => byPath.get(p)?.id))]);
-      const rest = model.files.filter(f => !placed.has(f.id)).map(f => f.path);
-      if (rest.length) rawGroups.push({ title: 'Other changes', note: 'Not part of a main idea. Usually safe to skim.', paths: rest });
+      const rest = model.files.filter(f => !placed.has(f.id)).map(f => f.id);
+      if (rest.length) chapters.push({ id: '_unclassified', idea: true, title: 'Files to check individually',
+        what: 'The guide did not classify these files. Check their diffs before approving.', points: [],
+        core: true, members: rest, main: rest.length });
     } else {
       // quick outline: flows from the import/call graph, minus mechanical groups and config/docs
       const grouped = new Set((model.groups || []).flatMap(g => g.ids));

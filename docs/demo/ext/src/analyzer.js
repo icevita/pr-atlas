@@ -493,6 +493,7 @@ var Analyzer = (() => {
     for (const f of files) { f.gist = gistOf(f); f.summary = summarize(f); }
 
     const plan = readingPlan(files, edges);
+    for (const f of files) { const n = neutralEdit(f); if (n) f.neutral = n; }
     const groups = mechanicalGroups(files);
     for (const f of files) { delete f._code; delete f._rows; delete f._lines; delete f._typed; delete f._isImport; }
     // per-file fingerprint of the diff content: tells which files a new commit changed
@@ -690,29 +691,317 @@ var Analyzer = (() => {
       const [a, b] = k.split('→');
       add('rename', 'Rename ' + clipTo(a.replace(/,/g, ', '), 40) + ' → ' + clipTo(b.replace(/,/g, ', '), 40) + ' (' + fs.length + ' files)', 'The same replacement repeated. Spot-check one or two and look for places it was missed.', fs);
     }
+    const neutral = files.filter(f => !taken.has(f.id) && f.neutral);
+    const fmt = neutral.filter(f => f.neutral === 'format'), typ = neutral.filter(f => f.neutral === 'types');
+    const n = k => k + (k === 1 ? ' file' : ' files');
+    add('format', 'Formatting only (' + n(fmt.length) + ')', 'Only whitespace, comments or trailing commas changed.', fmt);
+    add('types', 'TypeScript types only (' + n(typ.length) + ')', 'Only type annotations, casts or type imports changed: the compiled JavaScript is the same.', typ);
     return groups;
   }
   const clipTo = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
-  // Compact one-line-per-file description of the PR for Claude, so it can plan its reading
-  // of huge PRs without opening every file.
+  // ---------- edits that do not change what runs ----------
+  // 'format': only whitespace, comments or trailing commas changed (JS/TS).
+  // 'types': only TypeScript type syntax changed (annotations, casts, generic arguments, non-null marks, type
+  // imports and declarations), so the compiled JavaScript is the same. Detected on tokens, hunk by hunk, and
+  // conservatively: anything not recognised as type syntax counts as a change to what runs.
+  const PUNCT = ['...', '===', '!==', '**=', '??=', '&&=', '||=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**'];
+  function jsTokens(src) {
+    const out = [], n = src.length;
+    let i = 0;
+    while (i < n) {
+      const c = src[i];
+      if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { i++; continue; }
+      if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < n && src[j] !== c && (c === '`' || src[j] !== '\n')) j += src[j] === '\\' ? 2 : 1;
+        out.push(src.slice(i, j + 1)); i = j + 1; continue;
+      }
+      if (/[A-Za-z_$#\u0080-￿]/.test(c)) { let j = i + 1; while (j < n && /[\w$\u0080-￿]/.test(src[j])) j++; out.push(src.slice(i, j)); i = j; continue; }
+      if (/\d/.test(c) || (c === '.' && /\d/.test(src[i + 1] || ''))) { let j = i + 1; while (j < n && /[\w.]/.test(src[j])) j++; out.push(src.slice(i, j)); i = j; continue; }
+      const p = PUNCT.find(q => src.startsWith(q, i)) || c;
+      out.push(p); i += p.length;
+    }
+    return out;
+  }
+  const OPEN = { '(': ')', '[': ']', '{': '}' };
+  function matchBrackets(t) {
+    const m = new Array(t.length).fill(null), st = [];
+    for (let i = 0; i < t.length; i++) {
+      if (OPEN[t[i]]) st.push(i);
+      else if (t[i] === ')' || t[i] === ']' || t[i] === '}') { const o = st.pop(); if (o != null && OPEN[t[o]] === t[i]) { m[o] = i; m[i] = o; } else st.length = 0; }
+    }
+    return m;
+  }
+  const NOT_VALUE = new Set('if for while switch catch return function else do try new await async yield typeof delete void in of instanceof case throw with import export from const let var class extends default as satisfies keyof readonly'.split(' '));
+  const isIdent = s => !!s && /^[A-Za-z_$#\u0080-￿][\w$\u0080-￿]*$/.test(s);
+  const valueEnd = s => !!s && ((isIdent(s) && !NOT_VALUE.has(s)) || s === ')' || s === ']' || /^["'`\d]/.test(s));
+  // end (exclusive) of the type that starts at i, or -1 when it does not look like a type
+  function typeEnd(t, i, m) {
+    let j = i;
+    if (t[j] === '|' || t[j] === '&') j++;
+    for (;;) {
+      j = typePrimary(t, j, m);
+      if (j < 0) return -1;
+      if (t[j] === '|' || t[j] === '&') { j++; continue; }
+      return j;
+    }
+  }
+  function typePrimary(t, j, m) {
+    while (t[j] === 'keyof' || t[j] === 'readonly' || t[j] === 'unique') j++;
+    const x = t[j];
+    if (x === 'typeof') { j++; if (!isIdent(t[j])) return -1; j++; while (t[j] === '.' && isIdent(t[j + 1])) j += 2; }
+    else if (x === '(' || (x === 'new' && t[j + 1] === '(')) {
+      if (x === 'new') j++;
+      if (m[j] == null) return -1;
+      j = m[j] + 1;
+      if (t[j] === '=>') return typeEnd(t, j + 1, m);
+      if (x === 'new') return -1;
+    }
+    else if (x === '{' || x === '[') { if (m[j] == null) return -1; j = m[j] + 1; }
+    else if (x === '-' && /^\d/.test(t[j + 1] || '')) j += 2;
+    else if (/^["'`\d]/.test(x || '')) j++;
+    else if (isIdent(x) && !['extends', 'as', 'satisfies', 'in', 'of', 'is', 'infer', 'asserts', 'new', 'function', 'return'].includes(x)) {
+      j++;
+      while (t[j] === '.' && isIdent(t[j + 1])) j += 2;
+      if (t[j] === '<') { j = angleEnd(t, j, m); if (j < 0) return -1; }
+    }
+    else return -1;
+    while (t[j] === '[' && m[j] != null) j = m[j] + 1;
+    if (t[j] === 'extends' || t[j] === 'is') return -1; // conditional types and type predicates: not handled
+    return j;
+  }
+  const NOT_IN_TYPE = new Set(['=', ';', '&&', '||', '==', '===', '!=', '!==', '+', '-', '*', '/', '%', '++', '--', '+=', '-=', '??', 'return']);
+  function angleEnd(t, j, m) {
+    let d = 0;
+    for (let k = j; k < t.length; k++) {
+      const x = t[k];
+      if (x === '<') d++;
+      else if (x === '>') { if (--d === 0) return k + 1; }
+      else if (OPEN[x]) { if (m[k] == null) return -1; k = m[k]; }
+      else if (NOT_IN_TYPE.has(x) || x === ')' || x === ']' || x === '}') return -1;
+    }
+    return -1;
+  }
+  const NOT_CALLEE = new Set(['if', 'for', 'while', 'switch', 'with', 'return', 'typeof', 'await', 'yield', 'else', 'do', 'in', 'of', 'new', 'case', 'throw', 'void', 'delete']);
+  // a ( … ) that is a parameter list: followed by =>, by a return type, or a function/method body
+  function paramList(t, open, m) {
+    const q = m[open];
+    if (q == null) return false;
+    const nx = t[q + 1], pv = t[open - 1];
+    if (nx === '=>' || nx === ':') return true;
+    return nx === '{' && (pv === 'function' || pv === 'catch' || (isIdent(pv) && !NOT_CALLEE.has(pv)));
+  }
+  // a "?" since the last top-level comma of this ( … ): the colon belongs to a conditional, not a type
+  function ternaryIn(t, from, to, m) {
+    for (let k = to - 1; k > from; k--) {
+      if (m[k] != null && m[k] < k) { k = m[k]; continue; }
+      if (t[k] === ',') return false;
+      if (t[k] === '?' && t[k + 1] !== ':' && t[k + 1] !== ')' && t[k + 1] !== ',' && t[k + 1] !== '=') return true;
+    }
+    return false;
+  }
+  function typeMarks(t) {
+    const m = matchBrackets(t), mark = new Uint8Array(t.length), stack = [];
+    const markTo = (a, b) => { for (let k = a; k < b; k++) mark[k] = 1; };
+    const untilSemi = i => { for (let k = i; k < t.length; k++) { if (OPEN[t[k]]) { if (m[k] == null) return -1; k = m[k]; } else if (t[k] === ';') return k + 1; } return -1; };
+    for (let i = 0; i < t.length; i++) {
+      const x = t[i], prev = t[i - 1], top = stack[stack.length - 1];
+      if (OPEN[x]) { if (m[i] != null) stack.push(i); continue; }
+      if (x === ')' || x === ']' || x === '}') { if (m[i] != null) stack.pop(); continue; }
+      let end = -1, from = i;
+      if (x === 'type' && isIdent(t[i + 1]) && (t[i + 2] === '=' || t[i + 2] === '<') && prev !== '.') {
+        end = untilSemi(i);
+        if (end < 0) { const a = t[i + 2] === '<' ? angleEnd(t, i + 2, m) : i + 2; if (a > 0 && t[a] === '=') end = a + 1; } // the head only: the body is the same on both sides
+        if (prev === 'export' || prev === 'declare') from = i - 1;
+      }
+      else if (x === 'interface' && isIdent(t[i + 1]) && prev !== '.') {
+        let k = i + 2; while (k < t.length && t[k] !== '{' && t[k] !== ';' && t[k] !== '=') k++;
+        if (t[k] === '{') { end = m[k] != null ? m[k] + 1 : k + 1; if (prev === 'export' || prev === 'declare') from = i - 1; }
+      }
+      else if (x === 'import' && t[i + 1] === 'type') end = untilSemi(i);
+      else if (x === 'export' && t[i + 1] === 'type' && t[i + 2] === '{') end = untilSemi(i);
+      else if (x === 'type' && (prev === '{' || prev === ',' || i === 0) && isIdent(t[i + 1]) && (t[i + 2] === ',' || t[i + 2] === '}') && (top == null || ['import', 'export'].includes(t[top - 1]))) { end = i + 2; if (t[end] === ',') end++; }
+      else if (x === ':' && top != null && t[top] === '(' && (valueEnd(prev) || prev === '}' || prev === ']' || prev === '?') && paramList(t, top, m) && !ternaryIn(t, top, i, m)) {
+        const e = typeEnd(t, i + 1, m);
+        if (e > 0 && [',', ')', '='].includes(t[e])) { end = e; if (prev === '?') from = i - 1; }
+      }
+      else if (x === ':' && prev === ')' && (m[i - 1] != null ? paramList(t, m[i - 1], m) : top == null)) {
+        const e = typeEnd(t, i + 1, m);
+        if (e > 0 && (t[e] === '=>' || (t[e] === '{' && m[i - 1] != null))) end = e;
+      }
+      else if (x === ':' && prev === '?' && (isIdent(t[i - 2]) || t[i - 2] === ']' || /^["']/.test(t[i - 2] || ''))) {
+        const e = typeEnd(t, i + 1, m); // name?: T only exists in TypeScript (an optional parameter or member)
+        if (e > 0 && [';', ',', '}', ')', '='].includes(t[e])) { end = e; from = i - 1; }
+      }
+      else if (x === ':' && isIdent(prev) && ([';', '}', 'readonly', 'private', 'public', 'protected', 'static', 'declare'].includes(t[i - 2])) && prev !== 'default') {
+        const e = typeEnd(t, i + 1, m); // name: T; a member of an interface or class (no object literal ends an entry with ";")
+        if (e > 0 && (t[e] === ';' || (t[e] === '=' && t[i - 2] !== '{'))) end = e;
+      }
+      else if (x === ':' && (prev === '}' || prev === ']') && m[i - 1] == null && top == null) {
+        const e = typeEnd(t, i + 1, m); // }: Props) => : a destructured parameter whose "(" is before the hunk
+        if (e > 0 && t[e] === ')' && (t[e + 1] === '=>' || (t[e + 1] === ':' && typeEnd(t, e + 2, m) > 0 && t[typeEnd(t, e + 2, m)] === '=>'))) end = e;
+      }
+      else if (x === ':' && ((isIdent(prev) && ['const', 'let', 'var'].includes(t[i - 2])) || ((prev === '}' || prev === ']') && m[i - 1] != null && ['const', 'let', 'var'].includes(t[m[i - 1] - 1])))) {
+        const e = typeEnd(t, i + 1, m);
+        if (e > 0 && ['=', ';', ','].includes(t[e])) end = e;
+      }
+      else if (x === '<' && isIdent(prev) && !NOT_CALLEE.has(prev) && !NOT_VALUE.has(prev)) {
+        const e = angleEnd(t, i, m);
+        if (e > 0 && (t[e] === '(' || (t[i - 2] === '<' && (isIdent(t[e]) || t[e] === '>' || t[e] === '/')))) end = e; // f<T>( and <Comp<T> prop>
+      }
+      else if ((x === 'as' || x === 'satisfies') && (valueEnd(prev) || prev === '}') && !(top != null && t[top] === '{' && ['import', 'export'].includes(t[top - 1])) && t[i + 1] !== '*') {
+        const e = typeEnd(t, i + 1, m);
+        if (e > 0) end = e;
+      }
+      else if (x === '!' && (isIdent(prev) && !NOT_VALUE.has(prev) || prev === ')' || prev === ']') && ['.', '?.', ')', ',', ';', ']', '[', '}', ':'].includes(t[i + 1])) end = i + 1;
+      if (end > 0) { markTo(from, end); i = end - 1; }
+    }
+    return mark;
+  }
+  // import statements as a canonical token: module + the names it brings in that the code uses as values
+  // (TypeScript drops an import that is only used in types)
+  function canonImports(t, used) {
+    const out = [];
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] !== 'import' || t[i + 1] === '(' || t[i + 1] === '.' || (i > 0 && t[i - 1] === '.')) { out.push(t[i]); continue; }
+      let j = i + 1;
+      const names = [];
+      let named = 0;
+      while (j < t.length && t[j] !== 'from' && t[j] !== ';' && !/^["']/.test(t[j])) {
+        if (t[j] === '{') {
+          j++;
+          while (j < t.length && t[j] !== '}') {
+            if (isIdent(t[j])) {
+              const imported = t[j], local = t[j + 1] === 'as' ? t[j + 2] : imported;
+              named++;
+              if (used.has(local)) names.push(imported + ':' + local);
+              j += t[j + 1] === 'as' ? 3 : 1;
+            } else j++;
+          }
+        } else if (t[j] === '*' && t[j + 1] === 'as') { names.push('*:' + t[j + 2]); j += 3; continue; }
+        else if (isIdent(t[j])) names.push('default:' + t[j]); // React in JSX files is used without being named: always kept
+        j++;
+      }
+      if (t[j] === 'from') j++;
+      const mod = /^["']/.test(t[j] || '') ? t[j].slice(1, -1) : null;
+      if (mod == null) { out.push(t[i]); continue; }
+      if (names.length || !named) out.push('import{' + names.sort().join(',') + '}' + mod);
+      i = t[j + 1] === ';' ? j + 1 : j;
+    }
+    return out;
+  }
+  // "(el).value" -> "el.value": TypeScript drops the parentheses left around a member chain once a cast inside them
+  // is removed ("(el as X).value" emits "el.value"). Only plain chains (names, ".", calls, indexing; no "?.")
+  // in a grouping position, so a call "f(a)" or "(a?.b).c" is never touched.
+  const GROUP_BEFORE = new Set(['=', '(', ',', 'return', ':', '?', '[', '{', ';', '=>', '!', '&&', '||', '??', '===', '!==', '==', '!=']);
+  const GROUP_AFTER = new Set(['.', '[', ')', ';', ',', ']', '}']);
+  function dropGroupParens(t) {
+    const m = matchBrackets(t), drop = new Set();
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] !== '(' || m[i] == null || !(i === 0 || GROUP_BEFORE.has(t[i - 1])) || !GROUP_AFTER.has(t[m[i] + 1])) continue;
+      let j = i + 1, ok = isIdent(t[j]) && !NOT_VALUE.has(t[j]);
+      for (j++; ok && j < m[i];) {
+        if (t[j] === '.' && isIdent(t[j + 1])) j += 2;
+        else if ((t[j] === '(' || t[j] === '[') && m[j] != null && m[j] < m[i]) j = m[j] + 1;
+        else ok = false;
+      }
+      if (ok) { drop.add(i); drop.add(m[i]); }
+    }
+    return drop.size ? t.filter((x, i) => !drop.has(i)) : t;
+  }
+  const dropTrailingCommas = t => t.filter((x, i) => !(x === ',' && (t[i + 1] === ')' || t[i + 1] === ']' || t[i + 1] === '}')));
+  // 'format' | 'types' | null for one parsed file
+  function neutralEdit(f) {
+    const ext = extOf(f.path);
+    if (f.binary || f.status !== 'modified' || !['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'].includes(ext) || !f.hunks.length) return null;
+    const sides = f.hunks.map(h => [jsTokens(h.lines.filter(l => l.k !== '+').map(l => l.s).join('\n')), jsTokens(h.lines.filter(l => l.k !== '-').map(l => l.s).join('\n'))]);
+    if (sides.every(([a, b]) => dropTrailingCommas(a).join(' ') === dropTrailingCommas(b).join(' '))) return 'format';
+    if (!/^[mc]?tsx?$/.test(ext)) return null;
+    // each side: tokens with type syntax removed; names used as values and names used in types
+    const prep = t => {
+      const mk = typeMarks(t), m = matchBrackets(t);
+      // a hunk that starts inside "import { … } from 'x'": the names before that "}" are import specifiers
+      let frag = -1;
+      for (let k = 0; k < t.length; k++) { if (t[k] === '}' && m[k] == null && t[k + 1] === 'from' && /^["']/.test(t[k + 2] || '')) { frag = k; break; } if (t[k] === 'import' || t[k] === 'export' || t[k] === ';') break; }
+      return { t, mk, frag };
+    };
+    const names = side => {
+      const value = new Set(), type = new Set();
+      for (const { t, mk, frag } of side) {
+        for (let i = frag + 1; i < t.length; i++) {
+          if (t[i] === 'import' && t[i + 1] !== '(' && t[i - 1] !== '.') { while (i < t.length && t[i] !== ';' && !(/^["']/.test(t[i]) && t[i - 1] === 'from')) i++; continue; }
+          if (!isIdent(t[i]) || t[i - 1] === '.' || t[i - 1] === '?.') continue;
+          (mk[i] ? type : value).add(t[i]);
+        }
+      }
+      return { value, type };
+    };
+    const canon = ({ t, mk, frag }, n) => {
+      let out = [];
+      if (frag >= 0) { // keep the specifiers the code uses as values (or that it does not use at all: an export list, say)
+        const kept = [];
+        for (let i = 0; i < frag; i++) {
+          if (mk[i] || !isIdent(t[i]) || t[i] === 'as') continue;
+          const local = t[i + 1] === 'as' ? t[i + 2] : t[i];
+          if (n.value.has(local) || !n.type.has(local)) kept.push(t[i] + ':' + local);
+          if (t[i + 1] === 'as') i += 2;
+        }
+        out.push('frag{' + kept.sort().join(',') + '}');
+      }
+      for (let i = frag + 1; i < t.length; i++) if (!mk[i]) out.push(t[i]);
+      return dropTrailingCommas(canonImports(dropGroupParens(out), n.value)).join(' ');
+    };
+    const olds = sides.map(([a]) => prep(a)), news = sides.map(([, b]) => prep(b));
+    const no = names(olds), nn = names(news);
+    return olds.every((o, i) => canon(o, no) === canon(news[i], nn)) ? 'types' : null;
+  }
+
+  // Compact description of the PR for the AI, so it can plan its reading of huge PRs without opening every
+  // file: one line per file that needs reading, and the mechanical groups as lists of file numbers.
   function digest(model) {
-    const get = byIdOf(model.files);
+    const get = byIdOf(model.files), index = new Map(model.files.map((f, i) => [f.id, i]));
     const groupOf = new Map(); for (const g of model.groups || []) for (const id of g.ids) groupOf.set(id, g.id);
     const links = new Map(model.files.map(f => [f.id, []]));
-    for (const e of model.edges) if (e.kind !== 'imports' || links.get(e.from).length < 6) links.get(e.from).push((e.kind === 'tests' ? 'tests ' : '→ ') + get(e.to).path + (e.symbols.length ? ' (' + e.symbols.slice(0, 3).join(', ') + ')' : ''));
-    const rows = model.files.map((f, i) => {
+    for (const e of model.edges) if (e.kind !== 'imports' || links.get(e.from).length < 6) links.get(e.from).push((e.kind === 'tests' ? 'tests #' : '→ #') + index.get(e.to) + (e.symbols.length ? ' (' + e.symbols.slice(0, 3).join(', ') + ')' : ''));
+    const rows = [];
+    model.files.forEach((f, i) => {
+      if (groupOf.has(f.id)) return;
       const bits = ['#' + i, f.path, '[' + f.status + (f.oldPath && f.status === 'renamed' ? ' from ' + f.oldPath : '') + ' +' + f.add + ' -' + f.del + ' ' + f.role + ']'];
-      if (groupOf.has(f.id)) bits.push('{' + groupOf.get(f.id) + '}');
-      else {
-        if (f.touched.length) bits.push('touches: ' + f.touched.slice(0, 5).join(', '));
-        if (f.added.length) bits.push('defines: ' + f.added.slice(0, 6).join(', '));
-        const l = links.get(f.id); if (l.length) bits.push(l.slice(0, 6).join('; '));
-      }
-      return bits.join('  ');
+      if (f.touched.length) bits.push('touches: ' + f.touched.slice(0, 5).join(', '));
+      if (f.added.length) bits.push('defines: ' + f.added.slice(0, 6).join(', '));
+      const l = links.get(f.id); if (l.length) bits.push(l.slice(0, 6).join('; '));
+      rows.push(bits.join('  '));
     });
-    const groups = (model.groups || []).map(g => g.id + ': ' + g.title + ' — ' + g.note + ' (' + g.paths.length + ' files)');
-    return rows.join('\n') + (groups.length ? '\n\nMechanical groups detected:\n' + groups.join('\n') : '');
+    const groups = (model.groups || []).map(g => {
+      const ids = g.ids.map(id => index.get(id));
+      return g.id + ': ' + g.title + ' — ' + g.note + '\n  files: ' + idRanges(ids) + '\n  where: ' + topFolders(g.ids.map(id => get(id).path));
+    });
+    return rows.join('\n') + (groups.length ? '\n\nMechanical groups (detected locally; their files are not listed above):\n' + groups.join('\n') : '');
+  }
+  // [1,2,3,7] -> "#1-#3, #7"
+  function idRanges(ids) {
+    const out = [], s = [...ids].sort((a, b) => a - b);
+    for (let i = 0; i < s.length; i++) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; out.push(j > i ? '#' + s[i] + '-#' + s[j] : '#' + s[i]); i = j; }
+    return out.join(', ');
+  }
+  // the folders a group's files live in, most first: "x-pack/plugins/lens (40), src/plugins/data (12), 9 more folders"
+  function topFolders(paths, depth = 3, max = 6) {
+    const n = new Map();
+    for (const p of paths) { const k = p.split('/').slice(0, -1).slice(0, depth).join('/') || '(root)'; n.set(k, (n.get(k) || 0) + 1); }
+    const top = [...n].sort((a, b) => b[1] - a[1]);
+    return top.slice(0, max).map(([k, c]) => k + ' (' + c + ')').join(', ') + (top.length > max ? ', ' + (top.length - max) + ' more folders' : '');
+  }
+
+  // What the panel (and CI) send to the helper for an AI run, besides the diff itself.
+  function payloadFields(model) {
+    return {
+      files: model.files.map(f => ({ path: f.path, status: f.status, add: f.add, del: f.del, role: f.role, ...(f.neutral ? { neutral: f.neutral } : {}) })),
+      groups: (model.groups || []).map(g => ({ id: g.id, kind: g.kind, title: g.title, note: g.note, paths: g.paths })),
+      digest: digest(model)
+    };
   }
 
   function fingerprint(s) {
@@ -721,6 +1010,6 @@ var Analyzer = (() => {
     return (a >>> 0).toString(36) + (b >>> 0).toString(36);
   }
 
-  return { parseDiff, analyze, digest, mechanicalGroups, kindOf, roleOf, langOf, stripComments, importsOf, ROLE_LABEL, ROLE_RANK, SUPPORTING, base, dir, fingerprint };
+  return { parseDiff, analyze, digest, payloadFields, neutralEdit, mechanicalGroups, kindOf, roleOf, langOf, stripComments, importsOf, ROLE_LABEL, ROLE_RANK, SUPPORTING, base, dir, fingerprint };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Analyzer;

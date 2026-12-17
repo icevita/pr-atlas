@@ -92,7 +92,7 @@ var Team = (() => {
       if (ps.length) skim.push({ title: g.title || 'Mechanical changes', note: g.note || '', paths: ps });
     }
     const rest = paths.filter(p => !seen.has(p));
-    if (rest.length) skim.push({ title: 'Other changes', note: 'Not placed in a main idea. Usually safe to skim.', paths: rest });
+    if (rest.length) skim.push({ title: 'Other changes', note: 'Unclassified by the guide. Check these files individually.', paths: rest });
     const edges = (Array.isArray(atlas.edges) ? atlas.edges : []).filter(e => e && typeof e === 'object').slice(0, 40).map(e => {
       const o = { from: txt(e.from, 400), to: txt(e.to, 400), label: txt(e.label, 120), why: txt(e.why, 300) };
       if (typeof e.kind === 'string') o.kind = txt(e.kind, 20);

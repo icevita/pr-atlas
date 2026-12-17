@@ -9,7 +9,5 @@ const model = Analyzer.analyze({ diff });
 process.stdout.write(JSON.stringify({
   key: model.key,
   fps: Object.fromEntries(model.files.map(f => [f.path, f.fp])),
-  files: model.files.map(f => ({ path: f.path, status: f.status, add: f.add, del: f.del, role: f.role })),
-  groups: (model.groups || []).map(g => ({ id: g.id, title: g.title, note: g.note, paths: g.paths })),
-  digest: Analyzer.digest(model)
+  ...Analyzer.payloadFields(model) // files (with type-only/format marks), groups, digest
 }));

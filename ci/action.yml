@@ -21,8 +21,11 @@ inputs:
   copilot-token:
     description: "For agent copilot, a fine-grained token with only the Copilot Requests permission. (Kept separate from the token that posts the comment, which the AI never gets.)"
     default: ''
+  preset:
+    description: "quick, balanced or deep: the model and effort PR Atlas picks for the agent (see the PR Atlas docs). Ignored when model or effort is set."
+    default: 'balanced'
   model:
-    description: "Model name (optional), for example sonnet or opus for Claude Code. Empty uses the CLI's default."
+    description: "Model name (optional), for example sonnet or opus for Claude Code. Set it (or effort) to choose the model yourself instead of a preset."
     default: ''
   effort:
     description: "Reasoning effort (optional) low, medium, high, xhigh or max, where the CLI supports it."
@@ -102,6 +105,7 @@ runs:
       env:
         PR_ATLAS_PHASE: analyze
         PR_ATLAS_AGENT: ${{ inputs.agent }}
+        PR_ATLAS_PRESET: ${{ inputs.preset }}
         PR_ATLAS_MODEL: ${{ inputs.model }}
         PR_ATLAS_EFFORT: ${{ inputs.effort }}
         PR_ATLAS_MIN_FILES: ${{ inputs.min-files }}

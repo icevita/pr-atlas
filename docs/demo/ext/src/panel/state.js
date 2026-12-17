@@ -35,6 +35,21 @@ export const agent = () => {
 export const aiName = (a = agent()) => AGENT_SHORT[a] || 'Claude';
 export const aiFull = (a = agent()) => AGENT_NAMES[a] || 'Claude Code';
 export const agentModel = (a = agent()) => a === 'claude' ? (S.settings.model || '') : ((S.settings.models || {})[a] || '');
+// Speed and depth: Quick, Balanced (default), Deep, or Custom (the model and effort set by hand). The helper says which
+// model and effort each preset uses (helper 3.18+); these are the same values, for older helpers and the settings text.
+export const PRESETS = {
+  claude: { quick: ['sonnet', 'low'], balanced: ['sonnet', 'medium'], deep: ['opus', 'medium'] },
+  codex: { quick: ['gpt-6.2-astra', 'low'], balanced: ['gpt-6.3-astra', 'low'], deep: ['gpt-6.3-astra', 'medium'] },
+  copilot: { quick: ['', 'low'], balanced: ['', 'medium'], deep: ['', 'high'] }
+};
+export const PRESET_NAMES = { quick: 'Quick', balanced: 'Balanced', deep: 'Deep', custom: 'Custom' };
+// someone who picked a model or effort before presets existed keeps it, as Custom
+export const preset = () => S.settings.preset || ((S.settings.model || S.settings.effort || Object.values(S.settings.models || {}).some(Boolean)) ? 'custom' : 'balanced');
+export const presetRun = (a = agent(), p = preset()) => p === 'custom' ? [agentModel(a), S.settings.effort || ''] : (((S.claude.presets || PRESETS)[a] || PRESETS[a] || {})[p] || ['', '']);
+const NICE = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+// 'claude-sonnet-5-5' -> 'Sonnet 5.5'; 'sonnet' -> 'Sonnet'; 'gpt-6.2-sol' stays
+export const modelName = m => { if (!m) return ''; const c = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m); return c ? (NICE[c[1]] || c[1]) + ' ' + c[2] + (c[3] ? '.' + c[3] : '') : (NICE[m] || m); };
+export const runLabel = (a = agent(), p = preset()) => { const [m, e] = presetRun(a, p); return (m ? modelName(m) : 'your ' + aiFull(a) + ' model') + (e ? ' · ' + e + ' effort' : ''); };
 
 // 'GitHub' or 'GitLab', for the PR this panel is on
 export const site = () => GitHub.site(S.pr);

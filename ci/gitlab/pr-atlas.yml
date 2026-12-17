@@ -7,7 +7,7 @@
 # 2. Settings > CI/CD > Variables (Masked, and Protected only if your MR branches are protected):
 #      ANTHROPIC_API_KEY      your Anthropic API key (or CODEX_API_KEY with PR_ATLAS_AGENT: codex)
 #      PR_ATLAS_GITLAB_TOKEN  a project access token, role Reporter, scope api (it posts the note)
-# Optional variables: PR_ATLAS_AGENT (claude | codex), PR_ATLAS_MODEL, PR_ATLAS_EFFORT, PR_ATLAS_MIN_FILES (5),
+# Optional variables: PR_ATLAS_AGENT (claude | codex), PR_ATLAS_PRESET (quick | balanced | deep), PR_ATLAS_MODEL, PR_ATLAS_EFFORT, PR_ATLAS_MIN_FILES (5),
 # PR_ATLAS_SKIP_DRAFTS (true), PR_ATLAS_UPDATE (true).
 #
 # The repository's API key pays for each run, and the MR's code is sent to the AI provider from the runner.
